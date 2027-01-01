@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import useSWR from 'swr'
 import { api, fetcher, newIdempotencyKey } from '@/lib/api-client'
+import { Builder } from '@/components/customer/builder'
 import { LangProvider, LangToggle, useLang } from '@/components/customer/lang-provider'
 
 type Option = { id: string; name: string; nameBn: string; price: number }
@@ -25,12 +26,20 @@ function Order() {
   const [msg, setMsg] = useState('')
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
+  const [building, setBuilding] = useState(true)
   useEffect(() => {
     const q = new URLSearchParams(location.search)
     const t = { tableId: q.get('table') ?? '', token: q.get('token') ?? '' }
     setTable(t); setKey(newIdempotencyKey())
     api<Session>('/api/table/session', { body: t }).then(setSession).catch((e) => setMsg(e.message))
   }, [])
+
+  useEffect(() => {
+    if (session?.state !== 'occupied' || !table) return
+    const id = setInterval(() => api<Session>('/api/table/session', { body: table }).then(setSession).catch(() => {}), 5000)
+    return () => clearInterval(id)
+  }, [session?.state, table])
+  const { data: view } = useSWR<{ bill: { orders: { id: string; orderNumber: number; status: string }[] } }>(session?.billId ? `/api/bills/${session.billId}` : null, fetcher, { refreshInterval: 5000 })
 
   const change = (c: Line[]) => { setCart(c); setKey(newIdempotencyKey()) }
   function toggle(itemId: string, group: Item['modifierGroups'][number], id: string) {
@@ -46,12 +55,38 @@ function Order() {
   }
 
   if (session?.state !== 'member') {
-    return <p className="p-6">{session ? pick('Table currently in use. Please ask staff.', 'টেবিলটি ব্যবহার হচ্ছে। স্টাফকে জানান।') : msg || '…'}</p>
+    return <div className="p-6">{session ? pick('Table currently in use. Please ask staff.', 'টেবিলটি ব্যবহার হচ্ছে।') : msg || '…'}
+      {session && <form className="mt-4 flex flex-col gap-2" onSubmit={(e) => {
+        e.preventDefault()
+        const pin = String(new FormData(e.currentTarget).get('pin') ?? '')
+        void run(async () => { await api('/api/table/join', { body: { ...table, ...(pin ? { pin } : {}) } }); setSession(await api<Session>('/api/table/session', { body: table })) }, pin ? '' : pick('Request sent to staff', 'স্টাফকে অনুরোধ পাঠানো হয়েছে'))
+      }}>
+        <input name="pin" inputMode="numeric" pattern="[0-9]{4}" placeholder={pick('4-digit PIN (or leave empty to ask staff)', '৪ সংখ্যার PIN (না জানলে খালি রাখুন)')} className="rounded border p-3" />
+        <button disabled={busy} className="rounded bg-brand p-3 text-brand-foreground">{pick('Join table', 'টেবিলে যোগ দিন')}</button>
+        <span role="status">{msg}</span>
+      </form>}</div>
   }
   return (
     <main className="mx-auto max-w-lg p-4 pb-48">
       <header className="flex items-center justify-between"><h1 className="text-xl font-bold">{pick('Table', 'টেবিল')} {session.tableNumber}</h1><LangToggle /></header>
       {session.pin && <p className="text-sm">PIN: {session.pin}</p>}
+      {building && table && <Builder table={table} onClose={() => setBuilding(false)} />}
+      <button className="mt-2 w-full rounded-full bg-[#d9231c] p-3 font-bold text-white" onClick={() => setBuilding(true)}>🍗 {pick('Build your platter', 'নিজের প্ল্যাটার বানান')}</button>
+      <img src="/menu/hero.png" alt="" className="mt-2 h-36 w-full rounded-2xl object-cover" />
+      <div className="mt-3 grid grid-cols-4 gap-2 text-xs">
+        {([['waiter', '🛎️', 'Waiter', 'ওয়েটার'], ['water', '💧', 'Water', 'পানি'], ['bill', '🧾', 'Bill', 'বিল'], ['clean', '🧽', 'Clean', 'পরিষ্কার']] as const).map(([kind, icon, en, bn]) => (
+          <button key={kind} disabled={busy} className="rounded-xl border bg-card p-2" onClick={() => run(() => api('/api/table/alert', { body: { ...table, kind } }), pick('Staff notified', 'স্টাফকে জানানো হয়েছে'))}>{icon}<br />{pick(en, bn)}</button>
+        ))}
+      </div>
+      {view?.bill.orders.map((o) => {
+        const at = ({ PLACED: 0, ACCEPTED: 0, PREPARING: 1, READY: 2, SERVED: 3, COMPLETED: 3 } as Record<string, number>)[o.status]
+        return (
+          <div key={o.id} className="mt-3 rounded-xl border bg-card p-3 text-xs">
+            <b>#{o.orderNumber}</b>
+            {at === undefined ? <span> {pick('Cancelled', 'বাতিল')}</span> : <div className="mt-2 grid grid-cols-4 text-center">{[['Received', 'গৃহীত'], ['Preparing', 'রান্না হচ্ছে'], ['Ready', 'তৈরি'], ['Served', 'পরিবেশিত']].map(([en, bn], n) => <span key={en} className={n <= at ? 'font-bold text-green-700' : 'opacity-40'}>{n <= at ? '✅' : '○'}<br />{pick(en, bn)}</span>)}</div>}
+          </div>
+        )
+      })}
       {data?.map((c) => (
         <section key={c.id} className="mt-6">
           <h2 className="font-bold">{pick(c.name, c.nameBn)}</h2>

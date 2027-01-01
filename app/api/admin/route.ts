@@ -19,6 +19,7 @@ const name = z.string().trim().min(1).max(80)
 const price = z.number().int().min(0).max(10_000_000)
 const wallet = z.string().trim().regex(/^(01[3-9]\d{8,9})?$/, 'Enter a valid mobile wallet number')
 const schema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('addStaff'), name, email: z.string().trim().toLowerCase().regex(/^[a-z0-9._@+-]{3,80}$/, 'Username: English letters and numbers, no spaces'), password: z.string().min(8).max(72), role: z.enum(['OWNER', 'MANAGER', 'CASHIER', 'WAITER', 'RIDER', 'KITCHEN']) }),
   z.object({ action: z.literal('staff'), id: z.string(), password: z.string().min(8).max(72).optional(), active: z.boolean().optional() }),
   z.object({ action: z.literal('item'), id: z.string(), price: price.optional(), inStock: z.boolean().optional(), active: z.boolean().optional() }),
   z.object({ action: z.literal('addItem'), categoryId: z.string(), name, nameBn: name, price }),
@@ -27,11 +28,16 @@ const schema = z.discriminatedUnion('action', [
 
 export const POST = route(async (req) => {
   const b = await parseBody(req, schema)
-  const me = await requireStaff(b.action === 'staff' ? 'staff.manage' : b.action === 'wallets' ? 'settings.manage' : 'menu.manage')
+  const me = await requireStaff(b.action === 'staff' || b.action === 'addStaff' ? 'staff.manage' : b.action === 'wallets' ? 'settings.manage' : 'menu.manage')
   await prisma.$transaction(async (tx) => {
     let entityId = '1'
     let details: Record<string, string | number | boolean> = {}
-    if (b.action === 'staff') {
+    if (b.action === 'addStaff') {
+      if (!canManageRole(me.role, b.role)) throw new HttpError(403, 'Only an owner can add an owner')
+      if (await tx.staff.findUnique({ where: { email: b.email } })) throw new HttpError(409, 'This username is taken')
+      entityId = (await tx.staff.create({ data: { name: b.name, email: b.email, role: b.role, passwordHash: await bcrypt.hash(b.password, 10) } })).id
+      details = { role: b.role }
+    } else if (b.action === 'staff') {
       const target = await tx.staff.findUniqueOrThrow({ where: { id: b.id } })
       if (!canManageRole(me.role, target.role)) throw new HttpError(403, 'Only an owner can change an owner')
       if (b.active === false && target.id === me.id) throw new HttpError(400, 'You cannot disable yourself')

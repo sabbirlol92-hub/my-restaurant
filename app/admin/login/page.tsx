@@ -14,7 +14,7 @@ export default function Login() {
   return (
     <form onSubmit={submit} className="mx-auto flex max-w-xs flex-col gap-3 p-6 pt-24">
       <h1 className="text-xl font-bold">Staff sign in</h1>
-      <input name="email" type="email" required placeholder="Email" className="rounded border p-3" />
+      <input name="email" required placeholder="Username or email" autoCapitalize="none" className="rounded border p-3" />
       <input name="password" type="password" required placeholder="Password" className="rounded border p-3" />
       <button className="rounded bg-brand p-3 text-brand-foreground">Sign in</button>
       <p role="alert">{error}</p>

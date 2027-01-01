@@ -45,7 +45,17 @@ export default function Manage() {
           </form>
         </section>
       ))}
-      {data.staff.length > 0 && <h2 className="mt-8 font-bold">Staff passwords</h2>}
+      {data.staff.length > 0 && <h2 className="mt-8 font-bold">Staff</h2>}
+      {data.staff.length > 0 && (
+        <form className="my-3 flex flex-col gap-2 rounded border p-3" onSubmit={async (e) => { const form = e.currentTarget; if (await save({ action: 'addStaff', ...values(e) })) { form.reset(); alert('Staff added') } }}>
+          <b>Add staff</b>
+          <input name="name" required placeholder="Name" className={input} />
+          <input name="email" required placeholder="Username or Gmail" autoCapitalize="none" className={input} />
+          <input name="password" type="password" required minLength={8} placeholder="Password (8+)" className={input} />
+          <select name="role" defaultValue="WAITER" className={input}>{['CASHIER', 'WAITER', 'KITCHEN', 'RIDER', 'MANAGER', 'OWNER'].map((r) => <option key={r}>{r}</option>)}</select>
+          <button className={button}>Add</button>
+        </form>
+      )}
       {data.staff.map((s) => (
         <div key={s.id} className="border-b py-3">
           <p>{s.name} ({s.role}) {!s.active && '— disabled'}<br /><span className="text-sm">{s.email}</span></p>
