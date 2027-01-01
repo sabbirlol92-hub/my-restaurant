@@ -20,11 +20,17 @@ export const GET = route(async () => {
 
 // Multipart form: "upload" (itemId + file), "deleteFile" (name) or "deleteItem" (itemId).
 export const POST = route(async (req) => {
-  const me = await requireStaff('settings.manage')
+  const me = await requireStaff('menu.manage', 'settings.manage')
   const form = await req.formData()
   const action = String(form.get('action'))
   const itemId = String(form.get('itemId') ?? '')
   const name = String(form.get('name') ?? '')
+  // Upload only: returns the URL, the edit form saves it.
+  if (action === 'file') {
+    await requireStaff('menu.manage')
+    return json({ url: await uploadImage(form.get('file'), 'menu') })
+  }
+  await requireStaff('settings.manage')
   if (action === 'upload') {
     await prisma.menuItem.findUniqueOrThrow({ where: { id: itemId } })
     await prisma.menuItem.update({ where: { id: itemId }, data: { imageUrl: await uploadImage(form.get('file'), 'menu') } })

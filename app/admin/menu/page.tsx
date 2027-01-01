@@ -1,51 +1,124 @@
 'use client'
+import { useState } from 'react'
 import useSWR from 'swr'
 import { api, fetcher } from '@/lib/api-client'
 
-type Data = {
-  staff: { id: string; name: string; email: string; role: string; active: boolean }[]
-  categories: { id: string; name: string; items: { id: string; name: string; price: number; inStock: boolean; active: boolean }[] }[]
-  settings: { bkashNumber: string; nagadNumber: string; rocketNumber: string }
+type Row = Record<string, any>
+type Data = { categories: Row[]; combos: Row[] }
+type Edit = { entity: keyof typeof forms; id?: string; parentId?: string; values: Row }
+
+const names = [['name', 'English name'], ['nameBn', 'বাংলা নাম']]
+const about = [['description', 'Description'], ['descriptionBn', 'বিবরণ']]
+const show = ['active', 'Visible', 'bool']
+const order = ['sort', 'Order (lower shows first)', 'number']
+const forms = {
+  category: [...names, order, show],
+  item: [...names, ...about, ['price', 'Price (৳)', 'money'], ['imageUrl', 'Image', 'image'], order, ['inStock', 'In stock', 'bool'], show],
+  combo: [...names, ...about, ['basePrice', 'Base price (৳)', 'money'], ['imageUrl', 'Image', 'image'], show],
+  step: [...names, ['minSelect', 'Minimum choices (1 or more = required)', 'number'], ['maxSelect', 'Maximum choices', 'number'], order],
+  option: [...names, ['price', 'Extra price (৳)', 'money'], ['layerImageUrl', 'Tray image (transparent PNG)', 'image'], order, ['active', 'In stock', 'bool']],
 }
-const input = 'rounded border p-2'
-const button = 'rounded bg-brand px-3 py-2 text-brand-foreground'
+const blank: Row = { name: '', nameBn: '', description: '', descriptionBn: '', price: 0, basePrice: 0, imageUrl: '', layerImageUrl: '', sort: 0, minSelect: 0, maxSelect: 1, active: true, inStock: true }
+const input = 'w-full rounded border p-2'
+const button = 'rounded bg-brand px-3 py-2 text-brand-foreground disabled:opacity-50'
 
 export default function Menu() {
   const { data, error, mutate } = useSWR<Data>('/api/admin', fetcher)
-  async function save(body: Record<string, unknown>) {
-    try { await api('/api/admin', { body }); await mutate(); return true } catch (e) { alert((e as Error).message); return false }
+  const [edit, setEdit] = useState<Edit>()
+  const [busy, setBusy] = useState(false)
+  async function send(body: Row) {
+    setBusy(true)
+    try { await api('/api/admin', { body }); await mutate(); return true } catch (e) { alert((e as Error).message); return false } finally { setBusy(false) }
   }
-  const values = (e: React.FormEvent<HTMLFormElement>) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string> }
+  function open(entity: Edit['entity'], row?: Row, parentId?: string) {
+    const values = Object.fromEntries(forms[entity].map(([k, , type]) => {
+      const v = row?.[k] ?? blank[k]
+      return [k, type === 'money' ? v / 100 : v ?? '']
+    }))
+    setEdit({ entity, id: row?.id, parentId, values })
+  }
+  const set = (k: string, v: unknown) => setEdit((e) => e && { ...e, values: { ...e.values, [k]: v } })
+  async function upload(k: string, file?: File) {
+    if (!file) return
+    setBusy(true)
+    const form = new FormData()
+    form.set('action', 'file'); form.set('file', file)
+    try {
+      const res = await fetch('/api/admin/storage', { method: 'POST', body: form })
+      const out = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(out.error ?? 'Upload failed')
+      set(k, out.url)
+    } catch (e) { alert((e as Error).message) }
+    setBusy(false)
+  }
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!edit) return
+    const values = Object.fromEntries(forms[edit.entity].map(([k, , type]) => {
+      const v = edit.values[k]
+      return [k, type === 'money' ? Math.round(Number(v) * 100) : type === 'number' ? Number(v) : v]
+    }))
+    if (await send({ action: 'save', entity: edit.entity, id: edit.id, parentId: edit.parentId, data: values })) setEdit(undefined)
+  }
+  const line = (entity: Edit['entity'], row: Row, extra: string, remove: Row) => (
+    <div className="flex items-center gap-2 border-b py-2">
+      <span className="flex-1">{row.name} <span className="text-sm opacity-60">{extra}{row.active === false && ' (hidden)'}{row.inStock === false && ' (out of stock)'}</span></span>
+      <button className="underline" onClick={() => open(entity, row)}>Edit</button>
+      <button className="text-red-700" onClick={() => { if (confirm(`Delete ${row.name}?`)) void send(remove) }}>Delete</button>
+    </div>
+  )
+  const add = (label: string, entity: Edit['entity'], parentId?: string) => <button className="py-2 text-sm font-bold underline" onClick={() => open(entity, undefined, parentId)}>+ {label}</button>
+
   if (error) return <p className="p-4">{error.message} <a className="underline" href="/admin/login">Sign in</a></p>
   if (!data) return <p className="p-4">Loading…</p>
   return (
     <main className="mx-auto max-w-xl p-4">
-      <h1 className="text-2xl font-bold">Menu</h1>
-      <form className="mt-4 flex flex-wrap gap-2" onSubmit={async (e) => { const form = e.currentTarget; if (await save({ action: 'addCategory', ...values(e) })) form.reset() }}>
-        <input name="name" required placeholder="New category" className={input} />
-        <input name="nameBn" required placeholder="বাংলা নাম" className={input} />
-        <button className={button}>+ Add category</button>
-      </form>
+      <h1 className="text-2xl font-bold">Food and drinks</h1>
+      {add('Add category', 'category')}
       {data.categories.map((c) => (
-        <section key={c.id} className="mt-6">
-          <h2 className="flex justify-between font-bold">{c.name}<button className="text-sm text-red-700" onClick={() => { if (confirm(`Delete category ${c.name}?`)) void save({ action: 'deleteCategory', id: c.id }) }}>Delete category</button></h2>
-          {c.items.map((i) => (
-            <div key={i.id} className="flex flex-wrap items-center gap-2 border-b py-2">
-              <span className="flex-1">{i.name}</span>
-              <span>৳<input aria-label="Price" type="number" min="0" defaultValue={i.price / 100} className={`${input} w-24`} onBlur={(e) => { const p = Math.round(Number(e.target.value) * 100); if (e.target.value && p !== i.price) void save({ action: 'item', id: i.id, price: p }) }} /></span>
-              <label><input type="checkbox" checked={i.inStock} onChange={() => save({ action: 'item', id: i.id, inStock: !i.inStock })} /> Stock</label>
-              <label><input type="checkbox" checked={i.active} onChange={() => save({ action: 'item', id: i.id, active: !i.active })} /> Show</label>
-              <button className="text-red-700" onClick={() => { if (confirm(`Delete ${i.name}?`)) void save({ action: 'deleteItem', id: i.id }) }}>Delete</button>
-            </div>
-          ))}
-          <form className="mt-2 flex flex-wrap gap-2" onSubmit={async (e) => { const form = e.currentTarget; const v = values(e); if (await save({ action: 'addItem', categoryId: c.id, name: v.name, nameBn: v.nameBn, price: Math.round(Number(v.price) * 100) })) form.reset() }}>
-            <input name="name" required placeholder="Name" className={input} />
-            <input name="nameBn" required placeholder="বাংলা নাম" className={input} />
-            <input name="price" required type="number" min="0" placeholder="৳" className={`${input} w-24`} />
-            <button className={button}>Add</button>
-          </form>
+        <section key={c.id} className="mt-4">
+          <div className="font-bold">{line('category', c, '', { action: 'deleteCategory', id: c.id })}</div>
+          {c.items.map((i: Row) => <div key={i.id}>{line('item', i, `৳${i.price / 100}`, { action: 'deleteItem', id: i.id })}</div>)}
+          {add('Add food or drink', 'item', c.id)}
         </section>
       ))}
+      <h2 className="mt-8 text-xl font-bold">Platter builder</h2>
+      {add('Add platter', 'combo')}
+      {data.combos.map((p) => (
+        <section key={p.id} className="mt-4 rounded border p-3">
+          <div className="font-bold">{line('combo', p, `৳${p.basePrice / 100}`, { action: 'remove', entity: 'combo', id: p.id })}</div>
+          {p.steps.map((s: Row) => (
+            <details key={s.id}>
+              <summary className="py-2">{s.name} ({s.options.length})</summary>
+              <div className="pl-3">
+                {line('step', s, `choose ${s.minSelect} to ${s.maxSelect}`, { action: 'remove', entity: 'step', id: s.id })}
+                {s.options.map((o: Row) => <div key={o.id}>{line('option', o, `+৳${o.price / 100}`, { action: 'remove', entity: 'option', id: o.id })}</div>)}
+                {add('Add option', 'option', s.id)}
+              </div>
+            </details>
+          ))}
+          {add('Add step', 'step', p.id)}
+        </section>
+      ))}
+      {edit && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex justify-end bg-black/40">
+          <form onSubmit={submit} className="h-full w-full max-w-md space-y-3 overflow-y-auto bg-white p-4 text-black">
+            <h2 className="text-lg font-bold">{edit.id ? 'Edit' : 'Add'} {edit.entity}</h2>
+            {forms[edit.entity].map(([k, label, type]) => type === 'bool' ? (
+              <label key={k} className="flex gap-2"><input type="checkbox" checked={!!edit.values[k]} onChange={(e) => set(k, e.target.checked)} />{label}</label>
+            ) : (
+              <label key={k} className="block text-sm">{label}
+                <input className={input} value={edit.values[k]} onChange={(e) => set(k, e.target.value)}
+                  type={type === 'money' || type === 'number' ? 'number' : 'text'} min={0} step={type === 'money' ? '0.01' : 1}
+                  required={k.startsWith('name') || type === 'money' || type === 'number'} placeholder={type === 'image' ? 'Paste a URL or upload below' : undefined} />
+                {type === 'image' && <input type="file" accept="image/png,image/jpeg,image/webp" className="mt-1" onChange={(e) => void upload(k, e.target.files?.[0])} />}
+                {type === 'image' && edit.values[k] && <img src={edit.values[k]} alt="" className="mt-1 size-24 object-contain" />}
+              </label>
+            ))}
+            <div className="flex gap-3"><button className={button} disabled={busy}>Save</button><button type="button" onClick={() => setEdit(undefined)}>Cancel</button></div>
+          </form>
+        </div>
+      )}
     </main>
   )
 }

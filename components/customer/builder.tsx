@@ -90,7 +90,7 @@ export function Builder({ table, onClose }: { table: { tableId: string; token: s
   }
   return (
     <div className={shell}>
-      <style>{'@keyframes drop{from{opacity:0;transform:translateY(-40px) scale(1.4)}to{opacity:1;transform:none}}'}</style>
+      <style>{'@keyframes drop{0%{opacity:0;transform:translateY(-70px) scale(1.25)}55%{opacity:1;transform:translateY(0) scale(1.15,.82)}75%{transform:translateY(-8px) scale(.95,1.06)}100%{transform:none}}@media (prefers-reduced-motion:reduce){*{animation:none!important}}'}</style>
       <div className="flex items-center gap-3"><button className="text-2xl" onClick={onClose} aria-label="Back">‹</button><b className="flex-1 text-lg text-[#d9231c]">{pick('Shorshe', 'সর্ষে')}</b>
         <button disabled={history.length < 2} className="disabled:opacity-30" onClick={() => setHistory(history.slice(0, -1))}>↶ {pick('Undo', 'আগেরটা')}</button>
         <button onClick={() => set([])} aria-label="Reset">⟳</button></div>
@@ -98,7 +98,7 @@ export function Builder({ table, onClose }: { table: { tableId: string; token: s
       <div className="flex items-center justify-between"><span className="rounded-full bg-[#d9231c] px-3 py-1 text-xs text-white">Dine in</span>
         {data!.length > 1 && <select value={comboIndex} onChange={(e) => { setCombo(Number(e.target.value)); setStep(0); setHistory([[]]); setKey(newIdempotencyKey()) }}>{data!.map((c, n) => <option key={c.id} value={n}>{pick(c.name, c.nameBn)}</option>)}</select>}</div>
       <div className="my-3 flex min-h-48 shrink-0 flex-wrap content-center items-center justify-center rounded-3xl border-8 border-[#c9cbce] bg-[#e9d3ae] p-3 shadow-xl">
-        {picks.map((o) => <span key={o.id} style={{ animation: 'drop .35s ease-out' }}><Food o={o} className={picks.length > 6 ? 'size-16 text-5xl' : 'size-24 text-7xl'} /></span>)}
+        {picks.map((o) => <span key={o.id} style={{ animation: 'drop .5s cubic-bezier(.3,.7,.4,1)' }}><Food o={o} className={picks.length > 6 ? 'size-16 text-5xl' : 'size-24 text-7xl'} /></span>)}
       </div>
       <div className="flex shrink-0 gap-2 overflow-x-auto pb-2">
         {combo.steps.map((s, n) => { const count = s.options.filter((o) => chosen.includes(o.id)).length; return (
