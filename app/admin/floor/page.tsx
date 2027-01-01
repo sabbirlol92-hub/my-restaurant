@@ -4,7 +4,7 @@ import { api, fetcher } from '@/lib/api-client'
 import { useChime, useRealtime } from '@/lib/realtime-client'
 import { formatBDT } from '@/lib/money'
 
-type Data = { alerts: { id: string; type: string; message: string }[]; tables: { id: string; table: { number: number }; bill: { total: number } | null }[]
+type Data = { autoAccept: boolean; alerts: { id: string; type: string; message: string }[]; tables: { id: string; table: { number: number }; bill: { total: number } | null }[]
   orders: { id: string; orderNumber: number; status: string; mode: string; tableNumber: number | null }[]; payments: { id: string; billNumber: number; total: number; trxId: string }[] }
 
 export default function Floor() {
@@ -23,7 +23,8 @@ export default function Floor() {
       <h2 className="mt-4 font-bold">Alerts</h2>
       {data?.alerts.map((a) => <div key={a.id} className={row}><span className="flex-1">{a.message}</span>{a.type === 'JOIN_REQUEST' && <Btn action="approve" id={a.id} label="Approve" />}<Btn action="resolve" id={a.id} label="Done" /></div>)}
       <h2 className="mt-4 font-bold">Orders</h2>
-      {data?.orders.map((o) => <div key={o.id} className={row}><span className="flex-1">#{o.orderNumber} {o.tableNumber ? `Table ${o.tableNumber}` : o.mode} ({o.status})</span>{o.status === 'READY' ? o.mode === 'DINE_IN' && <Btn action="served" id={o.id} label="Served" /> : <Btn action="reject" id={o.id} label="Reject" />}</div>)}
+      {data && <div className={row}><span className="flex-1">QR orders: {data.autoAccept ? 'accepted automatically' : 'wait for Accept'}</span><Btn action={data.autoAccept ? 'autoOff' : 'autoOn'} id="1" label={data.autoAccept ? 'Ask me first' : 'Auto accept'} /></div>}
+      {data?.orders.map((o) => <div key={o.id} className={row}><span className="flex-1">#{o.orderNumber} {o.tableNumber ? `Table ${o.tableNumber}` : o.mode} ({o.status})</span>{o.status === 'READY' ? o.mode === 'DINE_IN' && <Btn action="served" id={o.id} label="Served" /> : <>{o.status === 'PLACED' && <Btn action="accept" id={o.id} label="Accept" />}<Btn action="reject" id={o.id} label="Reject" /></>}</div>)}
       <h2 className="mt-4 font-bold">Wallet payments</h2>
       {data?.payments.map((p) => <div key={p.id} className={row}><span className="flex-1">Bill #{p.billNumber} {formatBDT(p.total)} {p.trxId}</span><Btn action="rejectPayment" id={p.id} label="Reject TrxID" /></div>)}
       <h2 className="mt-4 font-bold">Occupied tables</h2>

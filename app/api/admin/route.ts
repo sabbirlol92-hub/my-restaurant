@@ -23,12 +23,16 @@ const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('staff'), id: z.string(), password: z.string().min(8).max(72).optional(), active: z.boolean().optional() }),
   z.object({ action: z.literal('item'), id: z.string(), price: price.optional(), inStock: z.boolean().optional(), active: z.boolean().optional() }),
   z.object({ action: z.literal('addItem'), categoryId: z.string(), name, nameBn: name, price }),
+  z.object({ action: z.literal('deleteItem'), id: z.string() }),
+  z.object({ action: z.literal('addCategory'), name, nameBn: name }),
+  z.object({ action: z.literal('deleteCategory'), id: z.string() }),
+  z.object({ action: z.literal('deleteStaff'), id: z.string() }),
   z.object({ action: z.literal('wallets'), bkashNumber: wallet, nagadNumber: wallet, rocketNumber: wallet }),
 ])
 
 export const POST = route(async (req) => {
   const b = await parseBody(req, schema)
-  const me = await requireStaff(b.action === 'staff' || b.action === 'addStaff' ? 'staff.manage' : b.action === 'wallets' ? 'settings.manage' : 'menu.manage')
+  const me = await requireStaff(b.action === 'staff' || b.action === 'addStaff' || b.action === 'deleteStaff' ? 'staff.manage' : b.action === 'wallets' ? 'settings.manage' : 'menu.manage')
   await prisma.$transaction(async (tx) => {
     let entityId = '1'
     let details: Record<string, string | number | boolean> = {}
@@ -54,6 +58,22 @@ export const POST = route(async (req) => {
       const { action: _, ...data } = b
       entityId = (await tx.menuItem.create({ data })).id
       details = data
+    } else if (b.action === 'deleteItem') {
+      await tx.menuItem.delete({ where: { id: b.id } })
+      entityId = b.id
+    } else if (b.action === 'addCategory') {
+      entityId = (await tx.category.create({ data: { name: b.name, nameBn: b.nameBn, sort: await tx.category.count() + 1 } })).id
+    } else if (b.action === 'deleteCategory') {
+      if (await tx.menuItem.count({ where: { categoryId: b.id } })) throw new HttpError(409, 'Delete the items in this category first')
+      await tx.category.delete({ where: { id: b.id } })
+      entityId = b.id
+    } else if (b.action === 'deleteStaff') {
+      const target = await tx.staff.findUniqueOrThrow({ where: { id: b.id } })
+      if (target.id === me.id || !canManageRole(me.role, target.role)) throw new HttpError(403, 'You cannot delete this account')
+      if (await tx.auditLog.count({ where: { staffId: b.id } })) throw new HttpError(409, 'This staff has history. Use Disable instead')
+      await tx.staffSession.deleteMany({ where: { staffId: b.id } })
+      await tx.staff.delete({ where: { id: b.id } })
+      entityId = b.id
     } else {
       const { action: _, ...data } = b
       await tx.settings.update({ where: { id: 1 }, data })

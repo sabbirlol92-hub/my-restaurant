@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { api } from '@/lib/api-client'
 
-const links = [['/admin', '💳', 'Payments'], ['/admin/floor', '🛎️', 'Floor & Tables'], ['/admin/online', '📦', 'Online Orders'], ['/kitchen', '👨‍🍳', 'Kitchen'], ['/admin/tables', '🔳', 'Table QR'], ['/admin/manage', '⚙️', 'Menu & Staff'], ['/admin/storage', '💾', 'Storage']]
+const links = [['/admin', '💳', 'Payments'], ['/admin/floor', '🛎️', 'Floor & Tables'], ['/admin/online', '📦', 'Online Orders'], ['/kitchen', '👨‍🍳', 'Kitchen'], ['/admin/tables', '🔳', 'Table QR'], ['/admin/menu', '🍽️', 'Menu'], ['/admin/staff', '👥', 'Staff'], ['/admin/manage', '⚙️', 'Payment Numbers'], ['/admin/storage', '💾', 'Storage']]
 
 const css = `
 .sk{--brand:#2e5c8a;--brand-foreground:#fff;--background:#eff0f3;--card:#fff;--border:#dbdde2;--foreground:#1d232c;display:flex;min-height:100vh;background:#eff0f3;color:#1d232c}

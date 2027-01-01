@@ -14,11 +14,12 @@ export const GET = route(async () => {
     prisma.order.findMany({ where: { status: { in: ['PLACED', 'ACCEPTED', 'READY'] } }, select: { id: true, orderNumber: true, status: true, mode: true, tableNumber: true } }),
     prisma.bill.findMany({ where: { status: 'PENDING_VERIFICATION' }, select: { id: true, billNumber: true, total: true, trxId: true } }),
   ])
-  return json({ alerts, tables, orders, payments })
+  const autoAccept = (await prisma.settings.findUnique({ where: { id: 1 } }))?.autoAcceptDineIn ?? true
+  return json({ alerts, tables, orders, payments, autoAccept })
 })
 
-const schema = z.object({ action: z.enum(['resolve', 'approve', 'served', 'reject', 'rejectPayment', 'cashClose', 'release']), id: z.string() })
-const perm = { resolve: 'alerts.manage', approve: 'alerts.manage', served: 'alerts.manage', reject: 'orders.manage', rejectPayment: 'billing.verify', cashClose: 'billing.verify', release: 'tables.force_release' } as const
+const schema = z.object({ action: z.enum(['resolve', 'approve', 'served', 'reject', 'rejectPayment', 'cashClose', 'release', 'accept', 'autoOn', 'autoOff']), id: z.string() })
+const perm = { resolve: 'alerts.manage', approve: 'alerts.manage', served: 'alerts.manage', reject: 'orders.manage', rejectPayment: 'billing.verify', cashClose: 'billing.verify', release: 'tables.force_release', accept: 'orders.manage', autoOn: 'settings.manage', autoOff: 'settings.manage' } as const
 
 export const POST = route(async (req) => {
   const { action, id } = await parseBody(req, schema)
@@ -26,6 +27,8 @@ export const POST = route(async (req) => {
   const done = { status: 'RESOLVED' as const, resolvedAt: new Date(), resolvedById: me.id }
   await prisma.$transaction(async (tx) => {
     if (action === 'resolve') await tx.alert.update({ where: { id }, data: done })
+    else if (action === 'accept') await tx.order.updateMany({ where: { id, status: 'PLACED' }, data: { status: 'ACCEPTED', acceptedAt: new Date() } })
+    else if (action === 'autoOn' || action === 'autoOff') await tx.settings.update({ where: { id: 1 }, data: { autoAcceptDineIn: action === 'autoOn' } })
     else if (action === 'approve') {
       const a = await tx.alert.findUniqueOrThrow({ where: { id } })
       const j = await tx.joinRequest.findUniqueOrThrow({ where: { id: a.refId! } })
