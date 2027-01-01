@@ -28,7 +28,7 @@ export const OPS_TOPIC = 'rq-ops'
 export const billTopic = (billId: string) => `rq-bill-${billId}`
 
 export function notifyOps(event: 'orders' | 'alerts' | 'chat' | 'tables' | 'bills', extra?: { billId?: string; sound?: boolean }) {
-  const msgs = [{ topic: OPS_TOPIC, event, payload: { sound: extra?.sound ?? false } }]
+  const msgs: { topic: string; event: string; payload: { sound: boolean } }[] = [{ topic: OPS_TOPIC, event, payload: { sound: extra?.sound ?? false } }]
   if (extra?.billId) msgs.push({ topic: billTopic(extra.billId), event: 'update', payload: { sound: false } })
   return broadcast(msgs)
 }
