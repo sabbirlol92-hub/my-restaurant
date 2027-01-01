@@ -30,3 +30,11 @@ export function num(n: number, lang: Lang) {
 export function paymentParts(b: { payments?: unknown; paymentMethod: string | null; total: number }) {
   return (b.payments as { method: string; amount: number }[] | null) ?? [{ method: b.paymentMethod ?? 'NOT RECORDED', amount: b.total }]
 }
+
+export type Rates = { vatPercent: number; serviceChargePercent: number; serviceChargeDineInOnly: boolean }
+
+/** Same rounding as the server's bill total, so the cashier can count change before placing. */
+export function estimateTotal(subtotal: number, r: Rates, dineIn: boolean, discount = 0) {
+  const service = r.serviceChargePercent > 0 && (dineIn || !r.serviceChargeDineInOnly) ? Math.round((subtotal * r.serviceChargePercent) / 100) : 0
+  return Math.max(0, subtotal + service + Math.round(((subtotal + service) * r.vatPercent) / 100) - discount)
+}

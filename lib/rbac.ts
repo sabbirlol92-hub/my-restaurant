@@ -68,6 +68,7 @@ export const PAGE_PERMISSIONS: Record<string, Permission[]> = {
   '/admin/manage': ['settings.manage'],
   '/admin/storage': ['settings.manage'],
   '/admin/reports': ['reports.view'],
+  '/admin/expenses': ['reports.view'],
 }
 
 export const canOpen = (role: Role, path: string) => !!PAGE_PERMISSIONS[path]?.some((p) => can(role, p))

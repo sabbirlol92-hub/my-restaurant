@@ -119,7 +119,7 @@ function Pay({ bill, send }: { bill: any; send: (body: object, url?: string) => 
         {!badSplit && <p className="text-sm">{label[method]} {formatBDT(bill.total - part)} + {label[other]} {formatBDT(part)}</p>}
       </>}
       {cashDue > 0 && !badSplit && <>
-        <div className="flex gap-2">{[500, 1000].map((n) => <button key={n} type="button" className="flex-1 rounded-lg border p-2 font-bold" onClick={() => setGiven(String(n))}>৳{n}</button>)}</div>
+        <div className="flex flex-wrap gap-2"><button type="button" className="flex-1 rounded-lg border p-2 font-bold" onClick={() => setGiven(String(cashDue / 100))}>Exact</button>{[100, 200, 500, 1000].map((n) => <button key={n} type="button" className="flex-1 rounded-lg border p-2 font-bold" onClick={() => setGiven(String(n))}>৳{n}</button>)}</div>
         <input type="number" inputMode="decimal" min="0" placeholder="Cash received (৳)" value={given} onChange={(e) => setGiven(e.target.value)} />
         {given !== '' && <p className="text-lg font-bold" style={{ color: short ? '#b91c1c' : '#15803d' }}>{short ? `Short ${formatBDT(-change)}` : `Change to return ${formatBDT(change)}`}</p>}
       </>}

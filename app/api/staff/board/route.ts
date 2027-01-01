@@ -14,8 +14,8 @@ export const GET = route(async () => {
   await requireStaff('orders.manage')
   const [orders, settings, items, chats, rooms, tables, alerts, openBills] = await Promise.all([
     prisma.order.findMany({ where: { createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } }, orderBy: { createdAt: 'desc' }, include: { items: true, bill: { select: { id: true, status: true, total: true, customerName: true, customerPhone: true, deliveryNotes: true } } } }),
-    prisma.settings.findUnique({ where: { id: 1 }, select: { acceptingOrders: true, restaurantName: true, address: true, phone: true, binNumber: true } }),
-    prisma.menuItem.findMany({ where: { active: true, inStock: true, category: { active: true } }, orderBy: { name: 'asc' }, select: { id: true, name: true, price: true, imageUrl: true, modifierGroups: { orderBy: { sort: 'asc' }, include: { options: { orderBy: { sort: 'asc' } } } } } }),
+    prisma.settings.findUnique({ where: { id: 1 }, select: { vatPercent: true, serviceChargePercent: true, serviceChargeDineInOnly: true, acceptingOrders: true, restaurantName: true, address: true, phone: true, binNumber: true } }),
+    prisma.menuItem.findMany({ where: { active: true, inStock: true, category: { active: true } }, orderBy: { name: 'asc' }, select: { id: true, name: true, price: true, imageUrl: true, category: { select: { imageUrl: true, name: true, sort: true } }, modifierGroups: { orderBy: { sort: 'asc' }, include: { options: { orderBy: { sort: 'asc' } } } } } }),
     prisma.chatThread.findMany({ orderBy: { lastMessageAt: 'desc' }, take: 30, include: { bill: { select: { tableNumber: true, billNumber: true } }, messages: { orderBy: { createdAt: 'desc' }, take: 20 } } }),
     prisma.diningTable.findMany({ where: { active: true, zone: { equals: 'Room', mode: 'insensitive' } }, orderBy: { number: 'asc' }, include: { sessions: { where: { status: { not: 'CLOSED' } }, include: { bill: { select: { total: true } } } } } }),
     prisma.diningTable.findMany({ where: { active: true }, orderBy: { number: 'asc' }, select: { id: true, number: true, zone: true } }),
@@ -24,7 +24,8 @@ export const GET = route(async () => {
       select: { id: true, billNumber: true, mode: true, tableNumber: true, customerName: true, deliveryNotes: true, status: true, paymentMethod: true, trxId: true, senderNumber: true, subtotal: true, vat: true, serviceCharge: true, deliveryFee: true, total: true,
         orders: { where: { status: { notIn: ['REJECTED', 'CANCELLED'] } }, orderBy: { createdAt: 'asc' }, select: { items: { select: { id: true, name: true, qty: true, unitPrice: true, lineTotal: true } } } } } }),
   ])
-  return json({ orders, accepting: settings?.acceptingOrders ?? true, restaurant: settings, items, chats, rooms, tables, alerts, openBills })
+  const combos = await prisma.comboTemplate.findMany({ where: { active: true }, include: { steps: { orderBy: { sort: 'asc' }, include: { options: { where: { active: true }, orderBy: { sort: 'asc' } } } } } })
+  return json({ combos, orders, accepting: settings?.acceptingOrders ?? true, restaurant: settings, items, chats, rooms, tables, alerts, openBills })
 })
 
 const id = z.string().max(40)
@@ -39,10 +40,10 @@ const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('paid'), id, method: z.enum(['CASH', 'BKASH', 'NAGAD', 'ROCKET']).optional(),
     split: z.object({ method: z.enum(['CASH', 'BKASH', 'NAGAD', 'ROCKET']), amount: z.number().int().positive() }).optional(), expected: z.number().int().optional() }),
   z.object({ action: z.literal('read'), id }),
-  z.object({ action: z.literal('tableOrder'), tableId: id, lines, note }),
+  z.object({ action: z.literal('tableOrder'), tableId: id, lines, note, paid: z.boolean().optional(), method: z.enum(['CASH', 'BKASH', 'NAGAD', 'ROCKET']).optional(), expected: z.number().int().optional(), trxId: z.string().trim().max(40).optional() }),
   z.object({ action: z.literal('accepting'), value: z.boolean() }),
   z.object({ action: z.literal('reply'), id, body: z.string().trim().min(1).max(500) }),
-  z.object({ action: z.literal('takeaway'), name: z.string().trim().max(80), method: z.enum(['CASH', 'BKASH', 'NAGAD', 'ROCKET']), paid: z.boolean(), lines, note }),
+  z.object({ action: z.literal('takeaway'), name: z.string().trim().max(80), method: z.enum(['CASH', 'BKASH', 'NAGAD', 'ROCKET']), paid: z.boolean(), trxId: z.string().trim().max(40).optional(), expected: z.number().int().optional(), lines, note }),
   z.object({ action: z.literal('manual'), source: z.enum(['Own website', 'Phone', 'Foodpanda', 'Pathao Food', 'Other']), ref: z.string().trim().max(40).optional(), name: z.string().trim().min(1).max(80), lines, note }),
 ])
 const from = { ACCEPTED: 'PLACED', PREPARING: 'ACCEPTED', READY: 'PREPARING', SERVED: 'READY', REJECTED: 'PLACED' } as const
@@ -60,9 +61,10 @@ export const POST = route(async (req) => {
     if (b.paid) await requireStaff('billing.verify')
     const priced = await priceLines(toCart(b.lines))
     const bill = await prisma.$transaction(async (tx) => {
-      const created = await tx.bill.create({ data: { mode: 'PICKUP', status: b.paid ? 'PAID' : 'PENDING_COLLECTION', paymentMethod: b.method, customerName: b.name || 'Takeaway', deliveryNotes: 'Takeaway', ...(b.paid ? { paidAt: new Date(), verifiedById: me.id } : {}) } })
+      const created = await tx.bill.create({ data: { mode: 'PICKUP', status: b.paid ? 'PAID' : 'PENDING_COLLECTION', paymentMethod: b.method, trxId: b.trxId || null, customerName: b.name || 'Takeaway', deliveryNotes: 'Takeaway', ...(b.paid ? { paidAt: new Date(), verifiedById: me.id } : {}) } })
       await tx.order.create({ data: { billId: created.id, mode: 'PICKUP', status: 'ACCEPTED', acceptedAt: new Date(), subtotal: priced.subtotal, note: b.note || null, idempotencyKey: randomUUID(), items: { create: priced.lines } } })
       const total = await recomputeBill(tx, created.id)
+      if (b.paid && b.expected !== undefined && total.total !== b.expected) throw new HttpError(409, 'The total changed. Please check the order again.')
       if (b.paid) await audit(tx, { staffId: me.id, action: 'PAYMENT_APPROVED', entity: 'Bill', entityId: created.id, details: { total: total.total, method: b.method } })
       return tx.bill.findUniqueOrThrow({ where: { id: created.id }, include: { orders: { include: { items: true } } } })
     })
@@ -76,6 +78,7 @@ export const POST = route(async (req) => {
       await recomputeBill(tx, bill.id)
     })
   } else if (b.action === 'tableOrder') {
+    if (b.paid) await requireStaff('billing.verify')
     const priced = await priceLines(toCart(b.lines))
     const table = await prisma.diningTable.findUnique({ where: { id: b.tableId } })
     if (!table?.active) throw new HttpError(404, 'Table not found')
@@ -104,10 +107,21 @@ export const POST = route(async (req) => {
       }
       if (session.status !== 'OPEN' || session.bill?.status !== 'OPEN') throw new HttpError(409, 'A wallet payment is waiting. Confirm or reject it before adding food.')
       await tx.order.create({ data: { billId: session.bill.id, mode: 'DINE_IN', tableId: table.id, tableNumber: table.number, status: 'ACCEPTED', acceptedAt: new Date(), subtotal: priced.subtotal, note: b.note || null, idempotencyKey: randomUUID(), items: { create: priced.lines } } })
-      await recomputeBill(tx, session.bill.id)
+      const total = await recomputeBill(tx, session.bill.id)
+      if (b.paid) {
+        // Paying covers the whole table bill; a changed total rolls the order back.
+        if (b.expected !== undefined && total.total !== b.expected) throw new HttpError(409, 'The total changed. Please check the bill again.')
+        const method = b.method ?? 'CASH'
+        await tx.bill.update({ where: { id: total.id }, data: { status: 'PAID', paidAt: new Date(), verifiedById: me.id, paymentMethod: method, trxId: b.trxId || null } })
+        await tx.alert.updateMany({ where: { billId: total.id, status: { not: 'RESOLVED' } }, data: { status: 'RESOLVED', resolvedAt: new Date(), resolvedById: me.id } })
+        await audit(tx, { staffId: me.id, action: 'PAYMENT_APPROVED', entity: 'Bill', entityId: total.id, details: { total: total.total, method } })
+      }
       return session.id
     })
     await touchSession(sessionId)
+    const bill = await prisma.bill.findFirst({ where: { tableSessionId: sessionId }, include: { orders: { include: { items: true } } } })
+    await notifyOps('orders', { sound: true })
+    return json({ bill })
   } else if (b.action === 'status') {
     await prisma.$transaction(async (tx) => {
       const r = await tx.order.updateMany({ where: { id: b.id, status: from[b.status] }, data: { status: b.status } })
@@ -130,6 +144,6 @@ export const POST = route(async (req) => {
       await tx.alert.updateMany({ where: { billId: bill.id, status: { not: 'RESOLVED' } }, data: { status: 'RESOLVED', resolvedAt: new Date(), resolvedById: me.id } })
     })
   }
-  await notifyOps('orders', { sound: b.action === 'manual' || b.action === 'tableOrder' })
+  await notifyOps('orders', { sound: b.action === 'manual' })
   return json({ ok: true })
 })

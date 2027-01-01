@@ -65,6 +65,7 @@ export default function Menu() {
   const line = (entity: Edit['entity'], row: Row, extra: string, remove: Row) => (
     <div className={`mb-2 flex items-center gap-3 rounded-xl border p-2 ${edit?.id === row.id ? 'ring-2 ring-brand' : ''}`}>
       {(entity === 'item' || entity === 'combo') && (row.imageUrl ? <img src={row.imageUrl} alt="" className="size-20 rounded-lg object-cover" /> : <button className="size-20 rounded-lg bg-orange-100 text-xs font-bold" onClick={() => open(entity, row)}>+<br />Add photo</button>)}
+      {entity === 'option' && (row.layerImageUrl ? <img src={row.layerImageUrl} alt="" className="size-14 rounded-full object-cover" /> : <button className="size-14 rounded-full bg-orange-100 text-xs font-bold" onClick={() => open(entity, row)}>+ Photo</button>)}
       <span className="flex-1 font-bold">{row.name}<span className="block text-sm font-normal text-green-800">{extra}{row.active === false && ' (hidden)'}</span></span>
       {(entity === 'item' || entity === 'option' || entity === 'combo') && (() => {
         const key = entity === 'item' ? 'inStock' : 'active'

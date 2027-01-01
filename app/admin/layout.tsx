@@ -6,7 +6,7 @@ import { can, canOpen, homeFor } from '@/lib/rbac'
 import { useRole } from '@/lib/use-role'
 import { api } from '@/lib/api-client'
 
-const links = [['/admin/cashier', 'Cashier'], ['/admin/takeaway', 'Takeaway'], ['/admin/orders', 'Orders'], ['/admin', 'Payments'], ['/admin/reports', 'Sales Report'], ['/admin/floor', 'Floor & Tables'], ['/admin/online', 'Online Orders'], ['/kitchen', 'Kitchen'], ['/admin/tables', 'Table QR'], ['/admin/menu', 'Menu'], ['/admin/staff', 'Staff'], ['/admin/manage', 'Numbers'], ['/admin/storage', 'Storage']]
+const links = [['/admin/cashier', 'Cashier'], ['/admin/takeaway', 'Takeaway'], ['/admin/orders', 'Orders'], ['/admin', 'Payments'], ['/admin/reports', 'Sales Report'], ['/admin/expenses', 'Expenses'], ['/admin/floor', 'Floor & Tables'], ['/admin/online', 'Online Orders'], ['/kitchen', 'Kitchen'], ['/admin/tables', 'Table QR'], ['/admin/menu', 'Menu'], ['/admin/staff', 'Staff'], ['/admin/manage', 'Numbers'], ['/admin/storage', 'Storage']]
 
 const css = `
 .sk{--brand:#9e3b20;--brand-foreground:#fff;--background:#fbf3ea;--card:#fff;--border:#f1dfcc;--foreground:#3a1c12;--muted-foreground:#8a6a58;min-height:100vh;background:#fbf3ea;color:#3a1c12}

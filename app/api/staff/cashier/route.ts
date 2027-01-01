@@ -19,7 +19,7 @@ export const GET = route(async () => {
         bill: { select: { id: true, billNumber: true, mode: true, tableNumber: true, status: true, paymentMethod: true, trxId: true, senderNumber: true, subtotal: true, vat: true, serviceCharge: true, deliveryFee: true, total: true, discount: true, discountReason: true,
           orders: { where: { status: { notIn: ['REJECTED', 'CANCELLED'] } }, orderBy: { createdAt: 'asc' }, select: { items: { select: { id: true, name: true, qty: true, unitPrice: true, lineTotal: true } } } } } } } } } }),
     prisma.menuItem.findMany({ where: { active: true, inStock: true, category: { active: true } }, orderBy: { name: 'asc' }, select: { id: true, name: true, price: true, imageUrl: true, category: { select: { imageUrl: true, name: true, sort: true } }, modifierGroups: { orderBy: { sort: 'asc' }, include: { options: { orderBy: { sort: 'asc' } } } } } }),
-    prisma.settings.findUnique({ where: { id: 1 }, select: { restaurantName: true, address: true, phone: true, binNumber: true, paidTableFreeMinutes: true } }),
+    prisma.settings.findUnique({ where: { id: 1 }, select: { vatPercent: true, serviceChargePercent: true, serviceChargeDineInOnly: true, restaurantName: true, address: true, phone: true, binNumber: true, paidTableFreeMinutes: true } }),
     prisma.bill.findMany({ where: { status: 'PAID', paidAt: { gte: new Date(`${today}T00:00:00+06:00`) } }, select: { paymentMethod: true, payments: true, total: true } }),
     prisma.shift.findFirst({ where: { closedAt: null } }),
     prisma.shift.findFirst({ where: { closedAt: { not: null } }, orderBy: { closedAt: 'desc' } }),
