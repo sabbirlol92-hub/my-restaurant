@@ -20,7 +20,7 @@ function Shop() {
   const { pick, money } = useLang()
   const { data } = useSWR<Cat[]>('/api/menu', fetcher)
   const { data: zones } = useSWR<Zone[]>('/api/zones', fetcher)
-  const { data: pay } = useSWR<{ cash: boolean; wallets: { method: string; number: string }[] }>('/api/settings', fetcher)
+  const { data: pay } = useSWR<{ online: boolean; cash: boolean; wallets: { method: string; number: string }[] }>('/api/settings', fetcher)
   const [cart, setCart] = useState<Line[]>([])
   const [picked, setPicked] = useState<Record<string, string[]>>({})
   const [key, setKey] = useState(() => '')
@@ -53,6 +53,15 @@ function Shop() {
     setBusy(false)
   }
   const wallet = pay?.wallets.find((w) => w.method === method)
+
+  if (!pay?.online) {
+    return (
+      <main className="mx-auto max-w-lg p-6 text-center">
+        <h1 className="text-2xl font-bold">{pick('Shorshe Kitchen', 'সর্ষে কিচেন')}</h1>
+        <p className="mt-4">{pay ? pick('Online ordering is closed right now. Dining in? Scan the table QR.', 'অনলাইন অর্ডার এখন বন্ধ আছে। রেস্টুরেন্টে বসলে টেবিলের QR স্ক্যান করুন।') : '…'}</p>
+      </main>
+    )
+  }
 
   return (
     <main className="mx-auto max-w-lg p-4">

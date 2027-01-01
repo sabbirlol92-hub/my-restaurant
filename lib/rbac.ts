@@ -17,17 +17,18 @@ export type Permission =
   | 'kds.use'
   | 'dispatch.update'
   | 'audit.view'
+  | 'reports.view'
 
 const ALL: Permission[] = [
   'live.view', 'orders.view', 'orders.manage', 'billing.verify', 'billing.refund', 'tables.close',
   'tables.force_release', 'tables.manage', 'menu.manage', 'settings.manage', 'staff.manage',
-  'alerts.manage', 'chat.manage', 'kds.use', 'dispatch.update', 'audit.view',
+  'alerts.manage', 'chat.manage', 'kds.use', 'dispatch.update', 'audit.view', 'reports.view',
 ]
 
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   OWNER: ALL,
   MANAGER: ALL,
-  CASHIER: ['live.view', 'orders.view', 'orders.manage', 'billing.verify', 'tables.close', 'alerts.manage', 'chat.manage'],
+  CASHIER: ['orders.view', 'orders.manage', 'billing.verify', 'tables.close', 'alerts.manage', 'chat.manage'],
   WAITER: ['live.view', 'orders.view', 'tables.close', 'alerts.manage', 'chat.manage'],
   RIDER: ['orders.view', 'dispatch.update'],
   KITCHEN: ['kds.use'],
@@ -50,3 +51,20 @@ export function homeFor(role: Role) {
   if (role === 'WAITER') return '/admin/floor'
   return '/admin'
 }
+
+/** Which permission opens each staff page. Any one of the listed permissions is enough. */
+export const PAGE_PERMISSIONS: Record<string, Permission[]> = {
+  '/admin/orders': ['orders.manage'],
+  '/admin': ['billing.verify'],
+  '/admin/floor': ['live.view'],
+  '/admin/online': ['orders.manage', 'dispatch.update'],
+  '/kitchen': ['kds.use'],
+  '/admin/tables': ['tables.manage'],
+  '/admin/menu': ['menu.manage'],
+  '/admin/staff': ['staff.manage'],
+  '/admin/manage': ['settings.manage'],
+  '/admin/storage': ['settings.manage'],
+  '/admin/reports': ['reports.view'],
+}
+
+export const canOpen = (role: Role, path: string) => !!PAGE_PERMISSIONS[path]?.some((p) => can(role, p))

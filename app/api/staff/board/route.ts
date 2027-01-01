@@ -11,7 +11,7 @@ import { getSettings } from '@/lib/settings'
 import { getLiveSession, touchSession } from '@/lib/table-session'
 
 export const GET = route(async () => {
-  await requireStaff('orders.view')
+  await requireStaff('orders.manage')
   const [orders, settings, items, chats, rooms, tables, alerts, openBills] = await Promise.all([
     prisma.order.findMany({ where: { createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } }, orderBy: { createdAt: 'desc' }, include: { items: true, bill: { select: { id: true, status: true, total: true, customerName: true, customerPhone: true, deliveryNotes: true } } } }),
     prisma.settings.findUnique({ where: { id: 1 }, select: { acceptingOrders: true, restaurantName: true, address: true, phone: true, binNumber: true } }),

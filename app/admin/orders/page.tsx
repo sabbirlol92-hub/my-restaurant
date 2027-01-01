@@ -4,6 +4,8 @@ import useSWR from 'swr'
 import { OrderForm } from '@/components/admin-order-form'
 import { api, fetcher } from '@/lib/api-client'
 import { formatBDT } from '@/lib/money'
+import { can } from '@/lib/rbac'
+import { useRole } from '@/lib/use-role'
 import { printReceipt } from '@/lib/print-receipt'
 import { useChime, useRealtime } from '@/lib/realtime-client'
 
@@ -19,6 +21,7 @@ export default function Board() {
   const [form, setForm] = useState<'table' | 'platform'>()
   const [toast, setToast] = useState('')
   const chime = useChime()
+  const { role } = useRole()
   useRealtime(['rq-ops'], () => void mutate())
   const seen = useRef<Set<string> | null>(null)
   useEffect(() => {
@@ -49,7 +52,7 @@ export default function Board() {
       {toast && <button role="status" onClick={() => setToast('')} className="fixed right-4 top-4 z-40 max-w-xs rounded-xl bg-green-700 p-3 text-left text-sm font-bold text-white shadow-lg">🔔 {toast} ✕</button>}
       {form && <OrderForm kind={form} items={data.items} tables={data.tables} onSend={(b) => send(b)} onClose={() => setForm(undefined)} />}
       <div className="flex flex-wrap gap-2">
-        <button className="rounded-lg px-3 py-1.5 text-sm font-bold text-white" style={{ background: data.accepting ? '#15803d' : '#b91c1c' }} onClick={() => void send({ action: 'accepting', value: !data.accepting })}>{data.accepting ? 'Accepting orders' : 'Orders closed'}</button>
+        {role && can(role, 'settings.manage') && <button className="rounded-lg px-3 py-1.5 text-sm font-bold text-white" style={{ background: data.accepting ? '#15803d' : '#b91c1c' }} onClick={() => void send({ action: 'accepting', value: !data.accepting })}>{data.accepting ? 'Accepting orders' : 'Orders closed'}</button>}
         <button className={btn} onClick={() => setForm('table')}>+ New order</button>
         <button className={btn} onClick={() => setForm('platform')}>🛵 Platform order</button>
         <button className={btn} aria-pressed={chime.enabled} onClick={chime.enabled ? chime.disable : chime.enable}>{chime.enabled ? '🔔 Sound on' : '🔕 Sound off'}</button>

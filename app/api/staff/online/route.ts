@@ -5,7 +5,7 @@ import { notifyOps } from '@/lib/realtime-server'
 import { requireStaff } from '@/lib/staff-auth'
 
 export const GET = route(async () => {
-  await requireStaff('orders.view')
+  await requireStaff('orders.manage', 'dispatch.update')
   return json(await prisma.order.findMany({
     where: { mode: { not: 'DINE_IN' }, status: { in: ['PLACED', 'ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'READY_FOR_PICKUP'] } },
     orderBy: { createdAt: 'asc' },

@@ -18,7 +18,7 @@ export default function Kitchen() {
   const shown = data?.filter((o) => filter === 'All' || (filter === 'Tables') === (o.mode === 'DINE_IN'))
   const act = (body: object, done?: string) => api('/api/staff/orders', { body }).then(() => { if (done) { setToast(done); setTimeout(() => setToast(''), 3000) } }).catch((e: Error) => alert(e.message)).finally(() => mutate())
   return (
-    <main className="dark min-h-screen bg-background p-4 text-foreground">
+    <main className="wide">
       <h1 className="mb-4 text-2xl font-bold">Kitchen <button className="text-sm" onClick={chime.enabled ? chime.disable : chime.enable}>{chime.enabled ? '🔔' : '🔕 Sound'}</button></h1>
       {error && <p role="alert">{error.message} <a className="underline" href="/admin/login">Sign in</a></p>}
       <div className="mb-4 flex gap-2">{['All', 'Tables', 'Online'].map((x) => <button key={x} aria-pressed={filter === x} onClick={() => setFilter(x)} className={`rounded-full border px-4 py-1 font-bold ${filter === x ? 'bg-brand text-brand-foreground' : ''}`}>{x}</button>)}</div>

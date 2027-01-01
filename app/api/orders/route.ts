@@ -44,6 +44,11 @@ export const POST = route(async (req) => {
     throw new HttpError(409, 'We are not taking orders right now. Please ask staff.', 'CLOSED')
   }
 
+  // Delivery and pickup can be switched off by the admin. Table (QR) orders are not affected.
+  if (body.mode !== 'DINE_IN' && !settings.onlineOrderingEnabled) {
+    throw new HttpError(409, 'Online ordering is closed right now.', 'ONLINE_CLOSED')
+  }
+
   try {
     if (body.mode === 'DINE_IN') {
       if (!body.dineIn) throw new HttpError(400, 'Table details missing')

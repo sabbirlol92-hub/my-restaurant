@@ -28,7 +28,7 @@ export default function Staff() {
           <input name="name" required placeholder="Name" className={input} />
           <input name="email" required placeholder="Username or Gmail" autoCapitalize="none" className={input} />
           <input name="password" type="password" required minLength={8} placeholder="Password (8+)" className={input} />
-          <select name="role" defaultValue="WAITER" className={input}>{['CASHIER', 'WAITER', 'KITCHEN', 'RIDER', 'MANAGER', 'OWNER'].map((r) => <option key={r}>{r}</option>)}</select>
+          <select name="role" defaultValue="WAITER" className={input}>{['CASHIER', 'WAITER', 'KITCHEN', 'RIDER', 'MANAGER', 'OWNER'].map((r) => <option key={r} value={r}>{({ CASHIER: 'Cashier: orders and payments', WAITER: 'Waiter: floor and tables', KITCHEN: 'Kitchen: kitchen only', RIDER: 'Rider: online delivery', MANAGER: 'Manager: everything', OWNER: 'Owner: everything' } as Record<string, string>)[r]}</option>)}</select>
           <button className={button}>Add</button>
         </form>
       )}

@@ -8,10 +8,19 @@ type Order = { id: string; orderNumber: number; mode: string; status: string; it
 
 export default function Online() {
   const { data, error, mutate } = useSWR<Order[]>('/api/staff/online', fetcher, { refreshInterval: 5000 })
+  const { data: admin, mutate: reload } = useSWR<{ settings: { onlineOrderingEnabled: boolean } }>('/api/admin', fetcher)
+  const on = admin?.settings.onlineOrderingEnabled
   return (
     <main className="mx-auto max-w-xl p-4">
       <h1 className="mb-1 text-2xl font-bold">Online orders</h1>
-      <p className="mb-4 underline"><a href="/admin">Back to admin</a></p>
+      {admin && (
+        <div className="mb-4 flex items-center justify-between rounded-lg border p-4">
+          <p className="font-bold">Online ordering is {on ? 'on' : 'off'}<br /><span className="text-sm font-normal">Table QR orders are not affected</span></p>
+          <button className={`rounded-full px-4 py-2 font-bold text-white ${on ? 'bg-red-700' : 'bg-green-700'}`} onClick={() => api('/api/admin', { body: { action: 'wallets', onlineOrderingEnabled: !on } }).then(() => reload()).catch((e) => alert(e.message))}>
+            {on ? 'Turn off' : 'Turn on'}
+          </button>
+        </div>
+      )}
       {error && <p role="alert">{error.message}</p>}
       {data?.length === 0 && <p>No online orders.</p>}
       {data?.map((o) => (

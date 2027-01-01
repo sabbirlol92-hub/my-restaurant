@@ -4,10 +4,11 @@ import { audit } from '@/lib/audit'
 import { HttpError, json, parseBody, route } from '@/lib/http'
 import { recomputeBill } from '@/lib/pricing'
 import { notifyOps } from '@/lib/realtime-server'
+import { can } from '@/lib/rbac'
 import { requireStaff } from '@/lib/staff-auth'
 
 export const GET = route(async () => {
-  await requireStaff('live.view')
+  const viewer = await requireStaff('live.view')
   const [alerts, tables, orders, payments] = await Promise.all([
     prisma.alert.findMany({ where: { status: { not: 'RESOLVED' }, type: { in: ['CALL_WAITER', 'CLEAN_TABLE', 'BILL_REQUEST', 'JOIN_REQUEST'] } }, orderBy: { createdAt: 'asc' } }),
     prisma.tableSession.findMany({ where: { status: { not: 'CLOSED' } }, select: { id: true, table: { select: { number: true } }, bill: { select: { total: true } } } }),
@@ -15,7 +16,7 @@ export const GET = route(async () => {
     prisma.bill.findMany({ where: { status: 'PENDING_VERIFICATION' }, select: { id: true, billNumber: true, total: true, trxId: true } }),
   ])
   const autoAccept = (await prisma.settings.findUnique({ where: { id: 1 } }))?.autoAcceptDineIn ?? true
-  return json({ alerts, tables, orders, payments, autoAccept })
+  return json({ alerts, tables, orders, payments: can(viewer.role, 'billing.verify') ? payments : [], autoAccept })
 })
 
 const schema = z.object({ action: z.enum(['resolve', 'approve', 'served', 'reject', 'rejectPayment', 'cashClose', 'release', 'accept', 'autoOn', 'autoOff']), id: z.string() })
