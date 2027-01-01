@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext } from 'react'
 import { dictionaries, type Dict } from '@/lib/i18n'
 import { formatBDT, num, type Lang } from '@/lib/money'
 
@@ -15,23 +15,12 @@ type Ctx = {
 
 const LangContext = createContext<Ctx | null>(null)
 
-export function LangProvider({ initial, children }: { initial: Lang; children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(initial)
-  const setLang = (l: Lang) => {
-    setLangState(l)
-    document.cookie = `rq_lang=${l}; path=/; max-age=31536000; samesite=lax`
-  }
-  const value: Ctx = {
-    lang,
-    t: dictionaries[lang],
-    setLang,
-    money: (p) => formatBDT(p, lang),
-    n: (v) => num(v, lang),
-    pick: (e, b) => (lang === 'bn' && b ? b : e),
-  }
+// English only: any saved language cookie is ignored.
+export function LangProvider({ children }: { initial?: Lang; children: React.ReactNode }) {
+  const value: Ctx = { lang: 'en', t: dictionaries.en, setLang: () => {}, money: (p) => formatBDT(p, 'en'), n: (v) => num(v, 'en'), pick: (e) => e }
   return (
     <LangContext.Provider value={value}>
-      <div lang={lang}>{children}</div>
+      <div lang="en">{children}</div>
     </LangContext.Provider>
   )
 }
@@ -43,20 +32,5 @@ export function useLang() {
 }
 
 export function LangToggle() {
-  const { lang, setLang } = useLang()
-  return (
-    <div role="group" aria-label="Language" className="flex items-center rounded-full border bg-card p-0.5 text-xs font-medium">
-      {(['en', 'bn'] as const).map((l) => (
-        <button
-          key={l}
-          type="button"
-          aria-pressed={lang === l}
-          onClick={() => setLang(l)}
-          className={`rounded-full px-2.5 py-1 transition-colors ${lang === l ? 'bg-brand text-brand-foreground' : 'text-muted-foreground'}`}
-        >
-          {l === 'en' ? 'EN' : 'বাং'}
-        </button>
-      ))}
-    </div>
-  )
+  return null
 }

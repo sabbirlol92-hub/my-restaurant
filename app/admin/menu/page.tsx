@@ -7,8 +7,8 @@ type Row = Record<string, any>
 type Data = { categories: Row[]; combos: Row[] }
 type Edit = { entity: keyof typeof forms; id?: string; parentId?: string; values: Row }
 
-const names = [['name', 'English name'], ['nameBn', 'বাংলা নাম']]
-const about = [['description', 'Description'], ['descriptionBn', 'বিবরণ']]
+const names = [['name', 'Name']]
+const about = [['description', 'Description']]
 const show = ['active', 'Visible', 'bool']
 const order = ['sort', 'Order (lower shows first)', 'number']
 const forms = {
@@ -44,7 +44,7 @@ export default function Menu() {
     const form = new FormData()
     form.set('action', 'file'); form.set('file', file)
     try {
-      const res = await fetch('/api/admin/storage', { method: 'POST', body: form })
+      const res = await fetch('/api/admin/storage', { method: 'POST', body: form, headers: { 'x-rq': '1' } })
       const out = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(out.error ?? 'Upload failed')
       set(k, out.url)
@@ -58,7 +58,7 @@ export default function Menu() {
       const v = edit.values[k]
       return [k, type === 'money' ? Math.round(Number(v) * 100) : type === 'number' ? Number(v) : v]
     }))
-    if (await send({ action: 'save', entity: edit.entity, id: edit.id, parentId: edit.parentId, data: values })) setEdit(undefined)
+    if (await send({ action: 'save', entity: edit.entity, id: edit.id, parentId: edit.parentId, data: { ...values, nameBn: values.name, descriptionBn: values.description } })) setEdit(undefined)
   }
   const line = (entity: Edit['entity'], row: Row, extra: string, remove: Row) => (
     <div className="flex items-center gap-2 border-b py-2">

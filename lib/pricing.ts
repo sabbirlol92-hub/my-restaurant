@@ -18,7 +18,7 @@ export const cartLineSchema = z.discriminatedUnion('kind', [
     kind: z.literal('combo'),
     comboId: z.string().min(1).max(40),
     qty: z.number().int().min(1).max(10),
-    selections: z.record(z.string().max(40), z.array(z.string().max(40)).max(10)),
+    selections: z.record(z.string().max(40), z.array(z.string().max(40)).max(50)),
     notes: z.string().trim().max(200).optional(),
   }),
 ])
@@ -92,13 +92,17 @@ export async function priceLines(lines: CartLineInput[]): Promise<{ lines: Price
       if (Object.keys(line.selections).some((k) => !stepIds.has(k))) throw new HttpError(400, 'Invalid platter selection')
       const modifiers: PricedLine['modifiers'] = []
       for (const step of combo.steps) {
-        const ids = new Set(line.selections[step.id] ?? [])
-        const picks = step.options.filter((o) => o.active && ids.has(o.id))
-        if (picks.length !== ids.size) throw new HttpError(400, `Invalid choice for ${step.name}`)
-        if (picks.length < step.minSelect || picks.length > step.maxSelect) {
+        const ids = line.selections[step.id] ?? [] // repeats mean quantity
+        const picks = step.options.filter((o) => o.active && ids.includes(o.id))
+        if (ids.some((id) => !picks.some((o) => o.id === id))) throw new HttpError(400, `Invalid choice for ${step.name}`)
+        if (ids.length < step.minSelect || ids.length > step.maxSelect) {
           throw new HttpError(400, `Please complete the ${step.name} step`)
         }
-        for (const o of picks) modifiers.push({ group: step.name, groupBn: step.nameBn, name: o.name, nameBn: o.nameBn, price: o.price })
+        for (const o of picks) {
+          const n = ids.filter((id) => id === o.id).length
+          const times = n > 1 ? `${n}× ` : ''
+          modifiers.push({ group: step.name, groupBn: step.nameBn, name: times + o.name, nameBn: times + o.nameBn, price: o.price * n })
+        }
       }
       const unit = Math.max(0, combo.basePrice + modifiers.reduce((s, m) => s + m.price, 0))
       priced.push({

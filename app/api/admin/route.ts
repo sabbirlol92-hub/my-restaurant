@@ -27,7 +27,7 @@ const shapes = {
   category: z.object({ ...base, sort, active: z.boolean() }),
   item: z.object({ ...base, description: text, descriptionBn: text, price, imageUrl: url, sort, inStock: z.boolean(), active: z.boolean() }),
   combo: z.object({ ...base, description: text, descriptionBn: text, basePrice: price, imageUrl: url, active: z.boolean() }),
-  step: z.object({ ...base, sort, minSelect: z.number().int().min(0).max(10), maxSelect: z.number().int().min(1).max(10) }),
+  step: z.object({ ...base, sort, minSelect: z.number().int().min(0).max(50), maxSelect: z.number().int().min(1).max(50) }),
   option: z.object({ ...base, sort, price, layerImageUrl: url, active: z.boolean() }),
 }
 const entity = z.enum(['category', 'item', 'combo', 'step', 'option'])
