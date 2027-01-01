@@ -24,6 +24,14 @@ const css = `
 .sk main .border{background:#fff;border-radius:1rem}
 .sk progress{height:.7rem;accent-color:#9e3b20}
 .sk main button[aria-pressed="true"]:not([class*="bg-green"]){background:#9e3b20;color:#fff}
+@media (max-width:1024px){
+.sk header{padding:.4rem .6rem .7rem;gap:.25rem}
+.sk header>b{flex:1;font-size:1rem;margin:0}
+.sk header nav{order:9;flex:0 0 100%;min-width:0;flex-wrap:nowrap;overflow-x:auto}
+.sk header a,.sk header button,.sk header span{white-space:nowrap;padding:.35rem .6rem;font-size:.85rem}
+.sk main{padding:.75rem}
+}
+@media (max-height:500px){.sk header{position:static}}
 @media print{.sk header,.no-print{display:none!important}}
 `
 
@@ -33,6 +41,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { role, error } = useRole()
   const login = path === '/admin/login'
   const allowed = !!role && canOpen(role, path)
+  useEffect(() => {
+    document.querySelector('.sk nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }, [path, role])
   useEffect(() => {
     if (!login && role && !allowed) router.replace(homeFor(role))
   }, [login, role, allowed, router])
