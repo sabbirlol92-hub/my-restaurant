@@ -49,11 +49,14 @@ export function homeFor(role: Role) {
   if (role === 'KITCHEN') return '/kitchen'
   if (role === 'RIDER') return '/admin/online'
   if (role === 'WAITER') return '/admin/floor'
+  if (role === 'CASHIER') return '/admin/cashier'
   return '/admin'
 }
 
 /** Which permission opens each staff page. Any one of the listed permissions is enough. */
 export const PAGE_PERMISSIONS: Record<string, Permission[]> = {
+  '/admin/cashier': ['billing.verify'],
+  '/admin/takeaway': ['orders.manage'],
   '/admin/orders': ['orders.manage'],
   '/admin': ['billing.verify'],
   '/admin/floor': ['live.view'],

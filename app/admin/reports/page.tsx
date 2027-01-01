@@ -8,7 +8,8 @@ type Report = {
   sums: { count: number; total: number; subtotal: number; vat: number; serviceCharge: number; deliveryFee: number }
   days: Record<string, number>; methods: Record<string, number>; modes: Record<string, number>
   items: { name: string; qty: number; amount: number }[]
-  bills: { billNumber: number; mode: string; tableNumber: number | null; paymentMethod: string | null; subtotal: number; vat: number; serviceCharge: number; deliveryFee: number; total: number; paidAt: string }[]
+  bills: { billNumber: number; mode: string; tableNumber: number | null; paymentMethod: string | null; subtotal: number; vat: number; serviceCharge: number; deliveryFee: number; total: number; paidAt: string; discount: number; discountReason: string | null; discountBy: string | null }[]
+  shifts: { id: string; openedAt: string; openedBy: string; closedAt: string | null; expectedCash: number | null; countedCash: number | null }[]
 }
 const dhaka = (ms: number) => new Date(ms + 6 * 3600_000).toISOString().slice(0, 10)
 const modeName: Record<string, string> = { DINE_IN: 'Table', DELIVERY: 'Delivery', PICKUP: 'Pickup / Platter' }
@@ -33,9 +34,9 @@ export default function Reports() {
 
   function download() {
     if (!data) return
-    const head = ['Bill', 'Paid at', 'Type', 'Table', 'Method', 'Subtotal', 'VAT', 'Service', 'Delivery', 'Total']
+    const head = ['Bill', 'Paid at', 'Type', 'Table', 'Method', 'Subtotal', 'VAT', 'Service', 'Delivery', 'Discount', 'Total']
     const rows = data.bills.map((b) => [b.billNumber, new Date(b.paidAt).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }).replace(',', ''), b.mode, b.tableNumber ?? '', b.paymentMethod ?? '',
-      ...[b.subtotal, b.vat, b.serviceCharge, b.deliveryFee, b.total].map((v) => v / 100)])
+      ...[b.subtotal, b.vat, b.serviceCharge, b.deliveryFee, b.discount, b.total].map((v) => v / 100)])
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob(['\ufeff' + [head, ...rows].map((r) => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }))
     a.download = `sales-${from}-to-${to}.csv`
@@ -64,6 +65,11 @@ export default function Reports() {
         </section>
         <Rows title="Breakdown" rows={[['Food', formatBDT(data.sums.subtotal)], ['VAT', formatBDT(data.sums.vat)], ['Service charge', formatBDT(data.sums.serviceCharge)], ['Delivery fee', formatBDT(data.sums.deliveryFee)]]} />
         <Rows title="By payment method" rows={money(data.methods)} />
+        <Rows title="Discounts given" rows={data.bills.filter((b) => b.discount > 0).map((b) => [`#${b.billNumber} ${b.discountReason} (${b.discountBy})`, formatBDT(b.discount)])} />
+        <section className="mb-3 rounded-lg border p-4">
+          <h2 className="mb-1 font-bold">Shifts</h2>
+          {data.shifts.map((s) => <p key={s.id} className="text-sm">{new Date(s.openedAt).toLocaleString()} · {s.openedBy}: {s.closedAt ? `expected ${formatBDT(s.expectedCash!)}, counted ${formatBDT(s.countedCash!)}, difference ${formatBDT(s.countedCash! - s.expectedCash!)}` : 'still open'}</p>)}
+        </section>
         <Rows title="By order type" rows={money(data.modes, (k) => modeName[k] ?? k)} />
         <Rows title="By day" rows={money(data.days)} />
         <Rows title="Items sold" rows={data.items.map((i) => [`${i.name} × ${i.qty}`, formatBDT(i.amount)])} />

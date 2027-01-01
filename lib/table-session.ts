@@ -17,6 +17,7 @@ export async function getVerifiedTable(tableId: string, token: string) {
  * with nothing ordered. Sessions with live orders stay locked until staff close them.
  */
 export async function getLiveSession(tableId: string) {
+  await releasePaidTables()
   const session = await prisma.tableSession.findFirst({
     where: { tableId, status: { not: 'CLOSED' } },
     include: { bill: { include: { orders: { select: { status: true } } } } },
@@ -50,4 +51,14 @@ export async function requireSessionMember(tableId: string, token: string, devic
     throw new HttpError(403, 'Your device is not part of this table session', 'NOT_SESSION_MEMBER')
   }
   return { table, session }
+}
+
+/** Frees tables whose bill was paid more than the configured minutes ago. Unpaid bills are never touched. */
+export async function releasePaidTables() {
+  const s = await prisma.settings.findUnique({ where: { id: 1 }, select: { paidTableFreeMinutes: true } })
+  const cutoff = new Date(Date.now() - (s?.paidTableFreeMinutes ?? 30) * 60_000)
+  await prisma.tableSession.updateMany({
+    where: { status: { not: 'CLOSED' }, bill: { is: { status: 'PAID', paidAt: { lt: cutoff } } } },
+    data: { status: 'CLOSED', closedAt: new Date(), closeReason: 'PAID_AUTO_FREE' },
+  })
 }

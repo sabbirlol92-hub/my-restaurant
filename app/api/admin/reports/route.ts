@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { prisma } from '@/lib/db'
 import { HttpError, json, route } from '@/lib/http'
+import { paymentParts } from '@/lib/money'
 import { requireStaff } from '@/lib/staff-auth'
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -20,7 +21,7 @@ export const GET = route(async (req) => {
   const bills = await prisma.bill.findMany({
     where: { status: 'PAID', paidAt: { gte: start, lt: end } },
     orderBy: { paidAt: 'asc' },
-    select: { billNumber: true, mode: true, tableNumber: true, paymentMethod: true, subtotal: true, vat: true, serviceCharge: true, deliveryFee: true, total: true, paidAt: true,
+    select: { billNumber: true, mode: true, tableNumber: true, paymentMethod: true, subtotal: true, vat: true, serviceCharge: true, deliveryFee: true, total: true, paidAt: true, payments: true, discount: true, discountReason: true, discountBy: true,
       orders: { where: { status: { notIn: ['REJECTED', 'CANCELLED'] } }, select: { items: { select: { name: true, qty: true, lineTotal: true } } } } },
   })
 
@@ -33,7 +34,7 @@ export const GET = route(async (req) => {
   for (const b of bills) {
     for (const k of ['total', 'subtotal', 'vat', 'serviceCharge', 'deliveryFee'] as const) sums[k] += b[k]
     add(days, dhakaDay(b.paidAt!), b.total)
-    add(methods, b.paymentMethod ?? 'NOT RECORDED', b.total)
+    for (const p of paymentParts(b)) add(methods, p.method, p.amount)
     add(modes, b.mode, b.total)
     for (const o of b.orders) for (const i of o.items) {
       const row = (items[i.name] ??= { qty: 0, amount: 0 })
@@ -41,9 +42,10 @@ export const GET = route(async (req) => {
       row.amount += i.lineTotal
     }
   }
+  const shifts = await prisma.shift.findMany({ where: { openedAt: { gte: start, lt: end } }, orderBy: { openedAt: 'desc' } })
   return json({
-    sums, days, methods, modes,
+    shifts, sums, days, methods, modes,
     items: Object.entries(items).map(([name, v]) => ({ name, ...v })).sort((a, b) => b.qty - a.qty),
-    bills: bills.map(({ orders: _, ...b }) => b),
+    bills: bills.map(({ orders: _, payments, ...b }) => ({ ...b, paymentMethod: paymentParts({ ...b, payments }).map((p) => p.method).join(' + ') })),
   })
 })

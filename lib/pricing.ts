@@ -130,7 +130,7 @@ export async function recomputeBill(tx: Tx, billId: string) {
   if (bill.mode === 'DELIVERY' && bill.zone && subtotal > 0) {
     deliveryFee = bill.zone.freeAbove != null && subtotal >= bill.zone.freeAbove ? 0 : bill.zone.fee
   }
-  const total = subtotal + serviceCharge + vat + deliveryFee
+  const total = Math.max(0, subtotal + serviceCharge + vat + deliveryFee - bill.discount)
   return tx.bill.update({ where: { id: billId }, data: { subtotal, serviceCharge, vat, deliveryFee, total } })
 }
 

@@ -21,6 +21,7 @@ export function toCustomerBill(bill: BillView, deviceHash: string | null) {
     serviceCharge: bill.serviceCharge,
     deliveryFee: bill.deliveryFee,
     total: bill.total,
+    discount: bill.discount,
     status: bill.status,
     paymentMethod: bill.paymentMethod,
     trxId: bill.trxId,

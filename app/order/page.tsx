@@ -212,6 +212,7 @@ function RunningBill({ bill, onClose, onRequest, busy, message }: { bill: Custom
           {row('Subtotal', bill.subtotal)}
           {bill.serviceCharge > 0 && row('Service charge', bill.serviceCharge)}
           {bill.vat > 0 && row('VAT', bill.vat)}
+          {bill.discount > 0 && row('Discount', -bill.discount)}
           <div className="font-extrabold">{row('Total', bill.total)}</div>
         </div>
         {bill.status === 'PAID' ? <p className="mt-3 text-center font-bold text-green-700">Paid. Thank you!</p>

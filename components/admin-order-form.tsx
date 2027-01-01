@@ -9,7 +9,8 @@ const sources = ['Own website', 'Phone', 'Foodpanda', 'Pathao Food', 'Other']
 const btn = 'rounded-lg border px-3 py-1.5 text-sm font-bold'
 
 /** Staff order entry: a table order, or a phone / delivery-platform order. */
-export function OrderForm({ kind, items, tables, onSend, onClose }: {
+export function OrderForm({ kind, items, tables, onSend, onClose, tableId }: {
+  tableId?: string
   kind: 'table' | 'platform'; items: MenuChoice[]; tables: { id: string; number: number; zone: string }[]
   onSend: (body: object) => Promise<boolean>; onClose: () => void
 }) {
@@ -44,7 +45,7 @@ export function OrderForm({ kind, items, tables, onSend, onClose }: {
       }}>
         <div className="flex justify-between"><b>{kind === 'table' ? 'New table order' : 'Platform order'}</b><button type="button" aria-label="Close" onClick={onClose}>✕</button></div>
         {kind === 'table' ? (
-          <select name="tableId" required defaultValue=""><option value="" disabled>Choose table</option>{tables.map((t) => <option key={t.id} value={t.id}>{t.zone} · {t.number}</option>)}</select>
+          <select name="tableId" required defaultValue={tableId ?? ''}><option value="" disabled>Choose table</option>{tables.map((t) => <option key={t.id} value={t.id}>{t.zone} · {t.number}</option>)}</select>
         ) : (<>
           <div className="flex flex-wrap gap-2">{sources.map((s) => <button key={s} type="button" aria-pressed={source === s} className={btn} onClick={() => setSource(s)}>{s}</button>)}</div>
           <input name="ref" maxLength={40} placeholder="Platform order no. (optional)" />

@@ -6,9 +6,11 @@ import { recomputeBill } from '@/lib/pricing'
 import { notifyOps } from '@/lib/realtime-server'
 import { can } from '@/lib/rbac'
 import { requireStaff } from '@/lib/staff-auth'
+import { releasePaidTables } from '@/lib/table-session'
 
 export const GET = route(async () => {
   const viewer = await requireStaff('live.view')
+  await releasePaidTables()
   const [alerts, tables, orders, payments] = await Promise.all([
     prisma.alert.findMany({ where: { status: { not: 'RESOLVED' }, type: { in: ['CALL_WAITER', 'CLEAN_TABLE', 'BILL_REQUEST', 'JOIN_REQUEST'] } }, orderBy: { createdAt: 'asc' } }),
     prisma.tableSession.findMany({ where: { status: { not: 'CLOSED' } }, select: { id: true, table: { select: { number: true } }, bill: { select: { total: true } } } }),

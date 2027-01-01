@@ -102,6 +102,7 @@ model Settings {
   autoAcceptDineIn         Boolean  @default(true)
   onlineOrderingEnabled    Boolean  @default(false)
   acceptingOrders          Boolean  @default(true)
+  paidTableFreeMinutes     Int      @default(30)
   codMaxOpenOrdersPerPhone Int      @default(2)
   codMaxOrdersPerPhoneDay  Int      @default(5)
   cashEnabled              Boolean  @default(true)
@@ -319,6 +320,10 @@ model Bill {
   serviceCharge  Int            @default(0)
   deliveryFee    Int            @default(0)
   total          Int            @default(0)
+  discount       Int            @default(0)
+  discountReason String?
+  discountBy     String?
+  payments       Json?
   status         BillStatus     @default(OPEN)
   paymentMethod  PaymentMethod?
   senderNumber   String?
@@ -441,4 +446,15 @@ model RateLimit {
   key         String   @id
   count       Int
   windowStart DateTime
+}
+
+model Shift {
+  id           String    @id @default(cuid())
+  openedAt     DateTime  @default(now())
+  openedBy     String
+  openingCash  Int
+  closedAt     DateTime?
+  closedBy     String?
+  expectedCash Int?
+  countedCash  Int?
 }

@@ -15,7 +15,7 @@ export const GET = route(async () => {
   const [orders, settings, items, chats, rooms, tables, alerts, openBills] = await Promise.all([
     prisma.order.findMany({ where: { createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } }, orderBy: { createdAt: 'desc' }, include: { items: true, bill: { select: { id: true, status: true, total: true, customerName: true, customerPhone: true, deliveryNotes: true } } } }),
     prisma.settings.findUnique({ where: { id: 1 }, select: { acceptingOrders: true, restaurantName: true, address: true, phone: true, binNumber: true } }),
-    prisma.menuItem.findMany({ where: { active: true, inStock: true, category: { active: true } }, orderBy: { name: 'asc' }, select: { id: true, name: true, price: true, modifierGroups: { orderBy: { sort: 'asc' }, include: { options: { orderBy: { sort: 'asc' } } } } } }),
+    prisma.menuItem.findMany({ where: { active: true, inStock: true, category: { active: true } }, orderBy: { name: 'asc' }, select: { id: true, name: true, price: true, imageUrl: true, modifierGroups: { orderBy: { sort: 'asc' }, include: { options: { orderBy: { sort: 'asc' } } } } } }),
     prisma.chatThread.findMany({ orderBy: { lastMessageAt: 'desc' }, take: 30, include: { bill: { select: { tableNumber: true, billNumber: true } }, messages: { orderBy: { createdAt: 'desc' }, take: 20 } } }),
     prisma.diningTable.findMany({ where: { active: true, zone: { equals: 'Room', mode: 'insensitive' } }, orderBy: { number: 'asc' }, include: { sessions: { where: { status: { not: 'CLOSED' } }, include: { bill: { select: { total: true } } } } } }),
     prisma.diningTable.findMany({ where: { active: true }, orderBy: { number: 'asc' }, select: { id: true, number: true, zone: true } }),
@@ -33,15 +33,17 @@ const note = z.string().trim().max(300).optional()
 const toCart = (l: z.infer<typeof lines>) => l.map((x) => ({ kind: 'item' as const, menuItemId: x.itemId, qty: x.qty, optionIds: x.optionIds }))
 const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('status'), id, status: z.enum(['ACCEPTED', 'PREPARING', 'READY', 'SERVED', 'REJECTED']) }),
-  z.object({ action: z.literal('paid'), id, method: z.enum(['CASH', 'BKASH', 'NAGAD', 'ROCKET']).optional() }),
+  z.object({ action: z.literal('paid'), id, method: z.enum(['CASH', 'BKASH', 'NAGAD', 'ROCKET']).optional(),
+    split: z.object({ method: z.enum(['CASH', 'BKASH', 'NAGAD', 'ROCKET']), amount: z.number().int().positive() }).optional(), expected: z.number().int().optional() }),
   z.object({ action: z.literal('read'), id }),
   z.object({ action: z.literal('tableOrder'), tableId: id, lines, note }),
   z.object({ action: z.literal('accepting'), value: z.boolean() }),
   z.object({ action: z.literal('reply'), id, body: z.string().trim().min(1).max(500) }),
+  z.object({ action: z.literal('takeaway'), name: z.string().trim().max(80), method: z.enum(['CASH', 'BKASH', 'NAGAD', 'ROCKET']), paid: z.boolean(), lines, note }),
   z.object({ action: z.literal('manual'), source: z.enum(['Own website', 'Phone', 'Foodpanda', 'Pathao Food', 'Other']), ref: z.string().trim().max(40).optional(), name: z.string().trim().min(1).max(80), lines, note }),
 ])
 const from = { ACCEPTED: 'PLACED', PREPARING: 'ACCEPTED', READY: 'PREPARING', SERVED: 'READY', REJECTED: 'PLACED' } as const
-const perms = { status: 'orders.manage', manual: 'orders.manage', tableOrder: 'orders.manage', read: 'chat.manage', paid: 'billing.verify', accepting: 'settings.manage', reply: 'chat.manage' } as const
+const perms = { status: 'orders.manage', manual: 'orders.manage', takeaway: 'orders.manage', tableOrder: 'orders.manage', read: 'chat.manage', paid: 'billing.verify', accepting: 'settings.manage', reply: 'chat.manage' } as const
 
 export const POST = route(async (req) => {
   const b = await parseBody(req, schema)
@@ -51,6 +53,18 @@ export const POST = route(async (req) => {
     await prisma.chatThread.update({ where: { id: b.id }, data: { lastMessageAt: new Date(), messages: { updateMany: { where: { sender: 'CUSTOMER', readAt: null }, data: { readAt: new Date() } }, create: { sender: 'STAFF', staffId: me.id, staffName: me.name, body: b.body } } } })
   } else if (b.action === 'read') {
     await prisma.chatMessage.updateMany({ where: { threadId: b.id, sender: 'CUSTOMER', readAt: null }, data: { readAt: new Date() } })
+  } else if (b.action === 'takeaway') {
+    if (b.paid) await requireStaff('billing.verify')
+    const priced = await priceLines(toCart(b.lines))
+    const bill = await prisma.$transaction(async (tx) => {
+      const created = await tx.bill.create({ data: { mode: 'PICKUP', status: b.paid ? 'PAID' : 'PENDING_COLLECTION', paymentMethod: b.method, customerName: b.name || 'Takeaway', deliveryNotes: 'Takeaway', ...(b.paid ? { paidAt: new Date(), verifiedById: me.id } : {}) } })
+      await tx.order.create({ data: { billId: created.id, mode: 'PICKUP', status: 'ACCEPTED', acceptedAt: new Date(), subtotal: priced.subtotal, note: b.note || null, idempotencyKey: randomUUID(), items: { create: priced.lines } } })
+      const total = await recomputeBill(tx, created.id)
+      if (b.paid) await audit(tx, { staffId: me.id, action: 'PAYMENT_APPROVED', entity: 'Bill', entityId: created.id, details: { total: total.total, method: b.method } })
+      return tx.bill.findUniqueOrThrow({ where: { id: created.id }, include: { orders: { include: { items: true } } } })
+    })
+    await notifyOps('orders', { sound: true })
+    return json({ bill })
   } else if (b.action === 'manual') {
     const priced = await priceLines(toCart(b.lines))
     await prisma.$transaction(async (tx) => {
@@ -67,6 +81,17 @@ export const POST = route(async (req) => {
     const sessionId = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`table:${table.id}`}))`
       let session = await tx.tableSession.findFirst({ where: { tableId: table.id, status: { not: 'CLOSED' } }, include: { bill: true } })
+      if (session?.bill?.status === 'PAID') {
+        await tx.tableSession.update({ where: { id: session.id }, data: { status: 'CLOSED', closedAt: new Date(), closedById: me.id, closeReason: 'PAID' } })
+        session = await tx.tableSession.create({
+          data: { tableId: table.id, primaryDeviceHash: session.primaryDeviceHash, deviceHashes: session.deviceHashes, sessionPin: session.sessionPin, startedAt: session.startedAt, expiresAt: new Date(Date.now() + settings.sessionInactivityMinutes * 60_000), bill: { create: { mode: 'DINE_IN', tableNumber: table.number } } },
+          include: { bill: true },
+        })
+      } else if (session?.bill?.status === 'PENDING_COLLECTION') {
+        await tx.bill.update({ where: { id: session.bill.id }, data: { status: 'OPEN', paymentMethod: null } })
+        await tx.tableSession.update({ where: { id: session.id }, data: { status: 'OPEN' } })
+        session = { ...session, status: 'OPEN', bill: { ...session.bill, status: 'OPEN' } }
+      }
       if (!session) {
         // 'staff' marks a session with no guest yet; the first phone to scan takes it over.
         session = await tx.tableSession.create({
@@ -74,7 +99,7 @@ export const POST = route(async (req) => {
           include: { bill: true },
         })
       }
-      if (session.status !== 'OPEN' || session.bill?.status !== 'OPEN') throw new HttpError(409, 'The bill for this table is already requested or paid')
+      if (session.status !== 'OPEN' || session.bill?.status !== 'OPEN') throw new HttpError(409, 'A wallet payment is waiting. Confirm or reject it before adding food.')
       await tx.order.create({ data: { billId: session.bill.id, mode: 'DINE_IN', tableId: table.id, tableNumber: table.number, status: 'ACCEPTED', acceptedAt: new Date(), subtotal: priced.subtotal, note: b.note || null, idempotencyKey: randomUUID(), items: { create: priced.lines } } })
       await recomputeBill(tx, session.bill.id)
       return session.id
@@ -91,8 +116,13 @@ export const POST = route(async (req) => {
     await prisma.$transaction(async (tx) => {
       const r = await tx.bill.updateMany({ where: { id: b.id, status: { in: ['OPEN', 'PENDING_COLLECTION', 'PENDING_VERIFICATION'] } }, data: { status: 'PAID', paidAt: new Date(), verifiedById: me.id, ...(b.method ? { paymentMethod: b.method } : {}) } })
       if (!r.count) throw new HttpError(409, 'Already updated')
-      const bill = await tx.bill.findUniqueOrThrow({ where: { id: b.id } })
-      if (bill.tableSessionId) await tx.tableSession.update({ where: { id: bill.tableSessionId }, data: { status: 'CLOSED', closedAt: new Date(), closedById: me.id, closeReason: 'PAID' } })
+      let bill = await tx.bill.findUniqueOrThrow({ where: { id: b.id } })
+      // The cashier confirmed a figure; refuse if an order or discount changed it meanwhile.
+      if (b.expected !== undefined && bill.total !== b.expected) throw new HttpError(409, 'The total changed. Please check the bill again.')
+      if (b.split) {
+        if (!b.method || b.split.method === b.method || b.split.amount >= bill.total) throw new HttpError(400, 'Check the split amounts')
+        bill = await tx.bill.update({ where: { id: bill.id }, data: { payments: [{ method: b.method, amount: bill.total - b.split.amount }, b.split] } })
+      }
       await audit(tx, { staffId: me.id, action: 'PAYMENT_APPROVED', entity: 'Bill', entityId: bill.id, details: { total: bill.total, method: bill.paymentMethod } })
       await tx.alert.updateMany({ where: { billId: bill.id, status: { not: 'RESOLVED' } }, data: { status: 'RESOLVED', resolvedAt: new Date(), resolvedById: me.id } })
     })

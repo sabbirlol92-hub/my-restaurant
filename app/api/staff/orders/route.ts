@@ -51,8 +51,6 @@ export const POST = route(async (req) => {
     const r = await tx.bill.updateMany({ where: { id: b.id, status: { in: ['PENDING_COLLECTION', 'PENDING_VERIFICATION'] } }, data: { status: 'PAID', paidAt: new Date(), verifiedById: staff.id } })
     if (!r.count) throw new HttpError(409, 'Already updated')
     const bill = await tx.bill.findUniqueOrThrow({ where: { id: b.id } })
-    // Dine-in: payment settled, so release the table lock.
-    if (bill.tableSessionId) await tx.tableSession.update({ where: { id: bill.tableSessionId }, data: { status: 'CLOSED', closedAt: new Date(), closedById: staff.id, closeReason: 'PAID' } })
     await audit(tx, { staffId: staff.id, action: 'PAYMENT_APPROVED', entity: 'Bill', entityId: bill.id, details: { total: bill.total, method: bill.paymentMethod, trxId: bill.trxId } })
   })
   await notifyOps('bills', { billId: b.id })

@@ -98,6 +98,7 @@ export async function renderInvoicePdf(bill: BillView, settings: Settings) {
   const rows: [string, number][] = [['Subtotal', bill.subtotal]]
   if (bill.serviceCharge) rows.push([`Service charge (${settings.serviceChargePercent}%)`, bill.serviceCharge])
   if (bill.vat) rows.push([`VAT (${settings.vatPercent}%)`, bill.vat])
+  if (bill.discount) rows.push(['Discount', -bill.discount])
   if (bill.mode === 'DELIVERY') rows.push(['Delivery fee', bill.deliveryFee])
   for (const [label, v] of rows) {
     y -= 4

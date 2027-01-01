@@ -25,3 +25,8 @@ export function formatBDTPlain(poisha: number) {
 export function num(n: number, lang: Lang) {
   return lang === 'bn' ? toBnDigits(n) : String(n)
 }
+
+/** How a paid bill was paid; a split bill stores its parts in `payments`. */
+export function paymentParts(b: { payments?: unknown; paymentMethod: string | null; total: number }) {
+  return (b.payments as { method: string; amount: number }[] | null) ?? [{ method: b.paymentMethod ?? 'NOT RECORDED', amount: b.total }]
+}
