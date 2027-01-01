@@ -16,6 +16,9 @@ function Food({ o, className }: { o: Opt; className: string }) {
   return <span className={`${className} flex items-center justify-center rounded-full leading-none drop-shadow`} style={icon ? undefined : { background: o.layerColor }}>{icon}</span>
 }
 
+// [left %, top %, width %] on the tray, filled back row first
+const slots = [[8, 14, 36], [38, 11, 36], [62, 22, 30], [10, 42, 34], [37, 40, 34], [63, 50, 24], [24, 62, 22], [45, 63, 22], [68, 32, 22]]
+
 export function Builder({ table, onClose }: { table: { tableId: string; token: string }; onClose: () => void }) {
   const { pick, money } = useLang()
   const { data } = useSWR<Combo[]>('/api/combos', fetcher)
@@ -97,8 +100,12 @@ export function Builder({ table, onClose }: { table: { tableId: string; token: s
       <h2 className="mt-2 text-2xl font-extrabold">{pick('Build your', 'নিজেই বানান')} <span className="text-[#c2410c]">{pick(combo.name, combo.nameBn)}</span></h2>
       <div className="flex items-center justify-between"><span className="rounded-full bg-[#d9231c] px-3 py-1 text-xs text-white">Dine in</span>
         {data!.length > 1 && <select value={comboIndex} onChange={(e) => { setCombo(Number(e.target.value)); setStep(0); setHistory([[]]); setKey(newIdempotencyKey()) }}>{data!.map((c, n) => <option key={c.id} value={n}>{pick(c.name, c.nameBn)}</option>)}</select>}</div>
-      <div className="my-3 flex min-h-48 shrink-0 flex-wrap content-center items-center justify-center rounded-3xl border-8 border-[#c9cbce] bg-[#e9d3ae] p-3 shadow-xl">
-        {picks.map((o) => <span key={o.id} style={{ animation: 'drop .5s cubic-bezier(.3,.7,.4,1)' }}><Food o={o} className={picks.length > 6 ? 'size-16 text-5xl' : 'size-24 text-7xl'} /></span>)}
+      <div className="relative my-3 aspect-[4/3] w-full shrink-0">
+        <div className="absolute inset-x-0 bottom-[4%] top-[14%] rounded-[2rem] p-3 shadow-[0_24px_30px_-12px_rgba(60,40,20,.45),inset_0_2px_2px_#fff,inset_0_-5px_8px_#7d828a]" style={{ background: 'linear-gradient(145deg,#f4f5f6,#a9adb4 45%,#e3e5e8 70%,#93979e)', transform: 'perspective(700px) rotateX(24deg)' }}>
+          <div className="size-full rounded-[1.4rem] shadow-[inset_0_4px_12px_rgba(80,60,30,.45)]" style={{ background: 'repeating-linear-gradient(115deg,transparent 0 22px,rgba(255,255,255,.22) 23px,transparent 26px),radial-gradient(circle at 40% 35%,#f1dcb6,#d6b684)' }} />
+        </div>
+        {picks.map((o, n) => { const [x, y, w] = slots[n % slots.length]; return (
+          <span key={o.id} className="absolute aspect-square drop-shadow-[0_8px_6px_rgba(70,35,5,.4)]" style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, zIndex: Math.round(y + w), animation: 'drop .5s cubic-bezier(.3,.7,.4,1) both' }}><Food o={o} className="size-full text-6xl" /></span>) })}
       </div>
       <div className="flex shrink-0 gap-2 overflow-x-auto pb-2">
         {combo.steps.map((s, n) => { const count = s.options.filter((o) => chosen.includes(o.id)).length; return (

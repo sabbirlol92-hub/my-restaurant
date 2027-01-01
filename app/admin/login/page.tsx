@@ -8,7 +8,7 @@ export default function Login() {
     e.preventDefault()
     try {
       const r = await api<{ home: string }>('/api/auth/login', { body: Object.fromEntries(new FormData(e.currentTarget)) })
-      location.href = r.home === '/admin/orders' ? '/admin' : r.home
+      location.href = r.home
     } catch (x) { setError((x as Error).message) }
   }
   return (

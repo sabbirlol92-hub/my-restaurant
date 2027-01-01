@@ -46,6 +46,7 @@ export function canManageRole(actor: Role, target: Role) {
 
 export function homeFor(role: Role) {
   if (role === 'KITCHEN') return '/kitchen'
-  if (role === 'RIDER') return '/admin/orders'
+  if (role === 'RIDER') return '/admin/online'
+  if (role === 'WAITER') return '/admin/floor'
   return '/admin'
 }
