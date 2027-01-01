@@ -1,0 +1,442 @@
+// All money values are stored as integer poisha (1 BDT = 100 poisha).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("POSTGRES_PRISMA_URL")
+  directUrl = env("POSTGRES_URL_NON_POOLING")
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  CASHIER
+  WAITER
+  RIDER
+  KITCHEN
+}
+
+enum OrderMode {
+  DINE_IN
+  DELIVERY
+  PICKUP
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  PREPARING
+  READY
+  SERVED
+  OUT_FOR_DELIVERY
+  READY_FOR_PICKUP
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  BKASH
+  NAGAD
+  ROCKET
+}
+
+enum BillStatus {
+  OPEN
+  PENDING_VERIFICATION
+  PENDING_COLLECTION
+  PAID
+  REFUNDED
+  VOID
+}
+
+enum TableSessionStatus {
+  OPEN
+  BILL_REQUESTED
+  CLOSED
+}
+
+enum JoinRequestStatus {
+  PENDING
+  APPROVED
+  DENIED
+}
+
+enum AlertType {
+  CLEAN_TABLE
+  CALL_WAITER
+  JOIN_REQUEST
+  NEW_ONLINE_ORDER
+  BILL_REQUEST
+  PAYMENT_SUBMITTED
+}
+
+enum AlertStatus {
+  OPEN
+  ASSIGNED
+  RESOLVED
+}
+
+enum ChatSender {
+  CUSTOMER
+  STAFF
+}
+
+model Settings {
+  id                       Int      @id @default(1)
+  restaurantName           String
+  restaurantNameBn         String
+  tagline                  String   @default("")
+  taglineBn                String   @default("")
+  address                  String   @default("")
+  phone                    String   @default("")
+  binNumber                String   @default("")
+  vatPercent               Float    @default(5)
+  serviceChargePercent     Float    @default(0)
+  serviceChargeDineInOnly  Boolean  @default(true)
+  sessionInactivityMinutes Int      @default(90)
+  autoAcceptDineIn         Boolean  @default(true)
+  codMaxOpenOrdersPerPhone Int      @default(2)
+  codMaxOrdersPerPhoneDay  Int      @default(5)
+  cashEnabled              Boolean  @default(true)
+  bkashEnabled             Boolean  @default(true)
+  bkashNumber              String   @default("")
+  bkashLabel               String   @default("bKash Merchant")
+  bkashQrUrl               String?
+  nagadEnabled             Boolean  @default(true)
+  nagadNumber              String   @default("")
+  nagadLabel               String   @default("Nagad Personal")
+  nagadQrUrl               String?
+  rocketEnabled            Boolean  @default(true)
+  rocketNumber             String   @default("")
+  rocketLabel              String   @default("Rocket Personal")
+  rocketQrUrl              String?
+  logoUrl                  String?
+  theme                    Json
+  draftTheme               Json
+  cannedReplies            String[]
+  updatedAt                DateTime @updatedAt
+}
+
+model Staff {
+  id           String         @id @default(cuid())
+  name         String
+  email        String         @unique
+  phone        String?
+  passwordHash String
+  pinHash      String?
+  role         Role
+  active       Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  sessions     StaffSession[]
+  riderOrders  Order[]        @relation("RiderOrders")
+  auditLogs    AuditLog[]
+  alerts       Alert[]        @relation("AlertAssignee")
+}
+
+model StaffSession {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  staffId   String
+  staff     Staff    @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([staffId])
+}
+
+model DiningTable {
+  id           String         @id @default(cuid())
+  number       Int            @unique
+  name         String
+  zone         String         @default("Main Hall")
+  capacity     Int            @default(4)
+  tokenVersion Int            @default(1)
+  active       Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+  sessions     TableSession[]
+  orders       Order[]
+}
+
+model TableSession {
+  id                String             @id @default(cuid())
+  tableId           String
+  table             DiningTable        @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  status            TableSessionStatus @default(OPEN)
+  primaryDeviceHash String
+  deviceHashes      String[]
+  sessionPin        String
+  startedAt         DateTime           @default(now())
+  lastActivityAt    DateTime           @default(now())
+  expiresAt         DateTime
+  closedAt          DateTime?
+  closedById        String?
+  closeReason       String?
+  bill              Bill?
+  joinRequests      JoinRequest[]
+
+  @@index([tableId, status])
+}
+
+model JoinRequest {
+  id             String            @id @default(cuid())
+  tableSessionId String
+  tableSession   TableSession      @relation(fields: [tableSessionId], references: [id], onDelete: Cascade)
+  deviceHash     String
+  status         JoinRequestStatus @default(PENDING)
+  createdAt      DateTime          @default(now())
+  decidedAt      DateTime?
+  decidedById    String?
+
+  @@index([tableSessionId, deviceHash])
+}
+
+model Category {
+  id     String     @id @default(cuid())
+  name   String
+  nameBn String
+  sort   Int        @default(0)
+  active Boolean    @default(true)
+  items  MenuItem[]
+}
+
+model MenuItem {
+  id             String          @id @default(cuid())
+  categoryId     String
+  category       Category        @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  name           String
+  nameBn         String
+  description    String          @default("")
+  descriptionBn  String          @default("")
+  price          Int
+  imageUrl       String?
+  station        String          @default("MAIN")
+  active         Boolean         @default(true)
+  inStock        Boolean         @default(true)
+  sort           Int             @default(0)
+  modifierGroups ModifierGroup[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+model ModifierGroup {
+  id         String           @id @default(cuid())
+  menuItemId String
+  menuItem   MenuItem         @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  name       String
+  nameBn     String
+  minSelect  Int              @default(0)
+  maxSelect  Int              @default(1)
+  sort       Int              @default(0)
+  options    ModifierOption[]
+}
+
+model ModifierOption {
+  id      String        @id @default(cuid())
+  groupId String
+  group   ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  name    String
+  nameBn  String
+  price   Int           @default(0)
+  sort    Int           @default(0)
+}
+
+model ComboTemplate {
+  id            String      @id @default(cuid())
+  name          String
+  nameBn        String
+  description   String      @default("")
+  descriptionBn String      @default("")
+  basePrice     Int
+  imageUrl      String?
+  station       String      @default("FRY")
+  active        Boolean     @default(true)
+  steps         ComboStep[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+model ComboStep {
+  id        String        @id @default(cuid())
+  comboId   String
+  combo     ComboTemplate @relation(fields: [comboId], references: [id], onDelete: Cascade)
+  sort      Int
+  name      String
+  nameBn    String
+  minSelect Int           @default(1)
+  maxSelect Int           @default(1)
+  options   ComboOption[]
+}
+
+model ComboOption {
+  id            String    @id @default(cuid())
+  stepId        String
+  step          ComboStep @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  name          String
+  nameBn        String
+  price         Int       @default(0)
+  layerImageUrl String?
+  layerColor    String    @default("#C58B2A")
+  active        Boolean   @default(true)
+  sort          Int       @default(0)
+}
+
+model DeliveryZone {
+  id          String  @id @default(cuid())
+  name        String
+  nameBn      String
+  fee         Int
+  freeAbove   Int?
+  etaMinutes  Int     @default(45)
+  active      Boolean @default(true)
+  sort        Int     @default(0)
+  bills       Bill[]
+}
+
+model Bill {
+  id             String         @id @default(cuid())
+  billNumber     Int            @unique @default(autoincrement())
+  mode           OrderMode
+  tableSessionId String?        @unique
+  tableSession   TableSession?  @relation(fields: [tableSessionId], references: [id])
+  tableNumber    Int?
+  customerName   String?
+  customerPhone  String?
+  address        String?
+  zoneId         String?
+  zone           DeliveryZone?  @relation(fields: [zoneId], references: [id])
+  deliveryNotes  String?
+  pickupTime     DateTime?
+  subtotal       Int            @default(0)
+  vat            Int            @default(0)
+  serviceCharge  Int            @default(0)
+  deliveryFee    Int            @default(0)
+  total          Int            @default(0)
+  status         BillStatus     @default(OPEN)
+  paymentMethod  PaymentMethod?
+  senderNumber   String?
+  trxId          String?
+  submittedAt    DateTime?
+  paidAt         DateTime?
+  verifiedById   String?
+  accessKeyHash  String?
+  refundNote     String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  orders         Order[]
+  chat           ChatThread?
+  alerts         Alert[]
+
+  @@unique([paymentMethod, trxId])
+  @@index([status])
+}
+
+model Order {
+  id                String      @id @default(cuid())
+  orderNumber       Int         @unique @default(autoincrement())
+  billId            String
+  bill              Bill        @relation(fields: [billId], references: [id], onDelete: Cascade)
+  mode              OrderMode
+  status            OrderStatus @default(PLACED)
+  tableId           String?
+  table             DiningTable? @relation(fields: [tableId], references: [id])
+  tableNumber       Int?
+  riderId           String?
+  rider             Staff?      @relation("RiderOrders", fields: [riderId], references: [id])
+  subtotal          Int
+  idempotencyKey    String      @unique
+  note              String?
+  rejectedReason    String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  acceptedAt        DateTime?
+  kitchenAcceptedAt DateTime?
+  preparingAt       DateTime?
+  readyAt           DateTime?
+  completedAt       DateTime?
+  items             OrderItem[]
+
+  @@index([status])
+  @@index([billId])
+}
+
+model OrderItem {
+  id              String  @id @default(cuid())
+  orderId         String
+  order           Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId      String?
+  comboTemplateId String?
+  name            String
+  nameBn          String
+  qty             Int
+  unitPrice       Int
+  lineTotal       Int
+  modifiers       Json
+  notes           String?
+  station         String  @default("MAIN")
+}
+
+model Alert {
+  id           String      @id @default(cuid())
+  type         AlertType
+  status       AlertStatus @default(OPEN)
+  tableNumber  Int?
+  billId       String?
+  bill         Bill?       @relation(fields: [billId], references: [id], onDelete: Cascade)
+  refId        String?
+  message      String
+  assignedToId String?
+  assignedTo   Staff?      @relation("AlertAssignee", fields: [assignedToId], references: [id])
+  createdAt    DateTime    @default(now())
+  resolvedAt   DateTime?
+  resolvedById String?
+
+  @@index([status, createdAt])
+}
+
+model ChatThread {
+  id            String        @id @default(cuid())
+  billId        String        @unique
+  bill          Bill          @relation(fields: [billId], references: [id], onDelete: Cascade)
+  open          Boolean       @default(true)
+  lastMessageAt DateTime      @default(now())
+  messages      ChatMessage[]
+}
+
+model ChatMessage {
+  id        String     @id @default(cuid())
+  threadId  String
+  thread    ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  sender    ChatSender
+  staffId   String?
+  staffName String?
+  body      String
+  createdAt DateTime   @default(now())
+  readAt    DateTime?
+
+  @@index([threadId, createdAt])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  staffId   String?
+  staff     Staff?   @relation(fields: [staffId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String?
+  details   Json
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model RateLimit {
+  key         String   @id
+  count       Int
+  windowStart DateTime
+}

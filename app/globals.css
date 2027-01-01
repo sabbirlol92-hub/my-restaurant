@@ -1,0 +1,112 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: var(--font-space), var(--font-hind), ui-sans-serif, system-ui, sans-serif;
+  --font-bangla: var(--font-hind), var(--font-space), ui-sans-serif, sans-serif;
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Customer "warm" preset: leaf green brand, mustard accent, sage-tinted neutrals. */
+:root {
+  color-scheme: light;
+  --background: #f3f5f1;
+  --foreground: #14201a;
+  --card: #ffffff;
+  --card-foreground: #14201a;
+  --popover: #ffffff;
+  --popover-foreground: #14201a;
+  --brand: #1f5a3d;
+  --brand-foreground: #ffffff;
+  --primary: #1f5a3d;
+  --primary-foreground: #ffffff;
+  --secondary: #e4e9e3;
+  --secondary-foreground: #14201a;
+  --muted: #e9ede7;
+  --muted-foreground: #56635b;
+  --accent: #e0a526;
+  --accent-foreground: #1d1605;
+  --success: #1f7a4d;
+  --warning: #e0a526;
+  --destructive: #c2410c;
+  --border: #d8dfd6;
+  --input: #cfd7cd;
+  --ring: #1f5a3d;
+  --radius: 0.875rem;
+}
+
+/* Operational UI (Admin + KDS): high-contrast dark with mustard action color. */
+.dark {
+  color-scheme: dark;
+  --background: #0e1210;
+  --foreground: #eef1ec;
+  --card: #161c18;
+  --card-foreground: #eef1ec;
+  --popover: #161c18;
+  --popover-foreground: #eef1ec;
+  --brand: #e0a526;
+  --brand-foreground: #17120a;
+  --primary: #e0a526;
+  --primary-foreground: #17120a;
+  --secondary: #222a25;
+  --secondary-foreground: #eef1ec;
+  --muted: #1c231f;
+  --muted-foreground: #9aa69f;
+  --accent: #2f7a54;
+  --accent-foreground: #ffffff;
+  --success: #3fae72;
+  --warning: #e0a526;
+  --destructive: #f26b3a;
+  --border: #2a332e;
+  --input: #323c36;
+  --ring: #e0a526;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+  :lang(bn) {
+    font-family: var(--font-bangla);
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

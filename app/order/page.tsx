@@ -1,0 +1,91 @@
+'use client'
+import { useEffect, useState } from 'react'
+import useSWR from 'swr'
+import { api, fetcher, newIdempotencyKey } from '@/lib/api-client'
+import { LangProvider, LangToggle, useLang } from '@/components/customer/lang-provider'
+
+type Option = { id: string; name: string; nameBn: string; price: number }
+type Item = { id: string; name: string; nameBn: string; price: number; imageUrl: string | null
+  modifierGroups: { id: string; name: string; nameBn: string; maxSelect: number; options: Option[] }[] }
+type Cat = { id: string; name: string; nameBn: string; items: Item[] }
+type Line = { item: Item; optionIds: string[]; price: number }
+type Session = { state: string; tableNumber: number; billId: string; pin: string | null }
+
+export default function Page() {
+  return <LangProvider initial="bn"><Order /></LangProvider>
+}
+
+function Order() {
+  const { pick, money } = useLang()
+  const { data } = useSWR<Cat[]>('/api/menu', fetcher)
+  const [table, setTable] = useState<{ tableId: string; token: string }>()
+  const [session, setSession] = useState<Session>()
+  const [cart, setCart] = useState<Line[]>([])
+  const [picked, setPicked] = useState<Record<string, string[]>>({})
+  const [msg, setMsg] = useState('')
+  const [key, setKey] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    const q = new URLSearchParams(location.search)
+    const t = { tableId: q.get('table') ?? '', token: q.get('token') ?? '' }
+    setTable(t); setKey(newIdempotencyKey())
+    api<Session>('/api/table/session', { body: t }).then(setSession).catch((e) => setMsg(e.message))
+  }, [])
+
+  const change = (c: Line[]) => { setCart(c); setKey(newIdempotencyKey()) }
+  function toggle(itemId: string, group: Item['modifierGroups'][number], id: string) {
+    const cur = picked[itemId] ?? []
+    const inGroup = cur.filter((x) => group.options.some((o) => o.id === x))
+    const drop = cur.includes(id) ? [id] : inGroup.length >= group.maxSelect ? [inGroup[0]] : []
+    setPicked({ ...picked, [itemId]: [...cur.filter((x) => !drop.includes(x)), ...(cur.includes(id) ? [] : [id])] })
+  }
+  async function run(fn: () => Promise<unknown>, done: string) {
+    setBusy(true)
+    try { await fn(); setMsg(done) } catch (e) { setMsg((e as Error).message) }
+    setBusy(false)
+  }
+
+  if (session?.state !== 'member') {
+    return <p className="p-6">{session ? pick('Table currently in use. Please ask staff.', 'টেবিলটি ব্যবহার হচ্ছে। স্টাফকে জানান।') : msg || '…'}</p>
+  }
+  return (
+    <main className="mx-auto max-w-lg p-4 pb-48">
+      <header className="flex items-center justify-between"><h1 className="text-xl font-bold">{pick('Table', 'টেবিল')} {session.tableNumber}</h1><LangToggle /></header>
+      {session.pin && <p className="text-sm">PIN: {session.pin}</p>}
+      {data?.map((c) => (
+        <section key={c.id} className="mt-6">
+          <h2 className="font-bold">{pick(c.name, c.nameBn)}</h2>
+          {c.items.map((i) => (
+            <div key={i.id} className="border-b py-3">
+              <div className="flex items-center gap-3">
+                {i.imageUrl && <img src={i.imageUrl} alt="" className="size-16 rounded object-cover" />}
+                <div className="flex-1">{pick(i.name, i.nameBn)}<div>{money(i.price)}</div></div>
+                <button className="rounded bg-brand px-4 py-2 text-brand-foreground" onClick={() => {
+                  const ids = picked[i.id] ?? []
+                  const extra = i.modifierGroups.flatMap((g) => g.options).filter((o) => ids.includes(o.id)).reduce((s, o) => s + o.price, 0)
+                  change([...cart, { item: i, optionIds: ids, price: i.price + extra }])
+                }}>{pick('Add', 'যোগ')}</button>
+              </div>
+              {i.modifierGroups.map((g) => (
+                <div key={g.id} className="mt-2 flex flex-wrap gap-2 text-sm"><span>{pick(g.name, g.nameBn)}:</span>
+                  {g.options.map((o) => <label key={o.id}><input type="checkbox" checked={picked[i.id]?.includes(o.id) ?? false} onChange={() => toggle(i.id, g, o.id)} /> {pick(o.name, o.nameBn)}{o.price > 0 && ` +${money(o.price)}`}</label>)}
+                </div>
+              ))}
+            </div>
+          ))}
+        </section>
+      ))}
+      <footer className="fixed inset-x-0 bottom-0 max-h-48 overflow-y-auto border-t bg-card p-3">
+        {cart.map((l, n) => <div key={n} className="flex justify-between text-sm"><span>{pick(l.item.name, l.item.nameBn)} {money(l.price)}</span><button onClick={() => change(cart.filter((_, x) => x !== n))}>{pick('Remove', 'বাদ')}</button></div>)}
+        <p role="status">{msg}</p>
+        <div className="flex gap-2">
+          <button disabled={busy || !cart.length} className="flex-1 rounded bg-brand p-3 text-brand-foreground disabled:opacity-50" onClick={() => run(async () => {
+            await api('/api/orders', { body: { mode: 'DINE_IN', idempotencyKey: key, dineIn: table, lines: cart.map((l) => ({ kind: 'item', menuItemId: l.item.id, qty: 1, optionIds: l.optionIds })) } })
+            change([]); setPicked({})
+          }, pick('Order sent', 'অর্ডার পাঠানো হয়েছে'))}>{pick('Order', 'অর্ডার দিন')} {money(cart.reduce((s, l) => s + l.price, 0))}</button>
+          <button disabled={busy} className="rounded border p-3" onClick={() => run(() => api(`/api/bills/${session.billId}/pay`, { body: { method: 'CASH' } }), pick('Bill requested', 'বিল চাওয়া হয়েছে'))}>{pick('Pay cash', 'ক্যাশ বিল')}</button>
+        </div>
+      </footer>
+    </main>
+  )
+}

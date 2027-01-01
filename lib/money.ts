@@ -1,0 +1,27 @@
+export type Lang = 'en' | 'bn'
+
+const bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯']
+
+export function toBnDigits(input: string | number) {
+  return String(input).replace(/[0-9]/g, (d) => bnDigits[Number(d)])
+}
+
+/** Money is stored as integer poisha (1 BDT = 100 poisha). */
+export function formatBDT(poisha: number, lang: Lang = 'en') {
+  const taka = poisha / 100
+  const hasFraction = Math.round(poisha) % 100 !== 0
+  const s = taka.toLocaleString('en-IN', {
+    minimumFractionDigits: hasFraction ? 2 : 0,
+    maximumFractionDigits: 2,
+  })
+  return `৳${lang === 'bn' ? toBnDigits(s) : s}`
+}
+
+/** PDF fonts cannot render the ৳ glyph, so invoices use "BDT". */
+export function formatBDTPlain(poisha: number) {
+  return `BDT ${(poisha / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+export function num(n: number, lang: Lang) {
+  return lang === 'bn' ? toBnDigits(n) : String(n)
+}
