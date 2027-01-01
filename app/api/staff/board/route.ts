@@ -28,9 +28,12 @@ export const GET = route(async () => {
 })
 
 const id = z.string().max(40)
-const lines = z.array(z.object({ itemId: id, qty: z.number().int().min(1).max(20), optionIds: z.array(id).max(20) })).min(1).max(30)
+const lines = z.array(z.union([
+  z.object({ itemId: id, qty: z.number().int().min(1).max(20), optionIds: z.array(id).max(20) }),
+  z.object({ comboId: id, qty: z.number().int().min(1).max(10), selections: z.record(id, z.array(id).max(50)) }),
+])).min(1).max(30)
 const note = z.string().trim().max(300).optional()
-const toCart = (l: z.infer<typeof lines>) => l.map((x) => ({ kind: 'item' as const, menuItemId: x.itemId, qty: x.qty, optionIds: x.optionIds }))
+const toCart = (l: z.infer<typeof lines>) => l.map((x) => 'comboId' in x ? { kind: 'combo' as const, ...x } : { kind: 'item' as const, menuItemId: x.itemId, qty: x.qty, optionIds: x.optionIds })
 const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('status'), id, status: z.enum(['ACCEPTED', 'PREPARING', 'READY', 'SERVED', 'REJECTED']) }),
   z.object({ action: z.literal('paid'), id, method: z.enum(['CASH', 'BKASH', 'NAGAD', 'ROCKET']).optional(),

@@ -17,20 +17,24 @@ export const GET = route(async () => {
     prisma.diningTable.findMany({ where: { active: true }, orderBy: { number: 'asc' }, select: { id: true, number: true, zone: true,
       sessions: { where: { status: { not: 'CLOSED' } }, orderBy: { startedAt: 'desc' }, take: 1, select: { id: true, startedAt: true,
         bill: { select: { id: true, billNumber: true, mode: true, tableNumber: true, status: true, paymentMethod: true, trxId: true, senderNumber: true, subtotal: true, vat: true, serviceCharge: true, deliveryFee: true, total: true, discount: true, discountReason: true,
-          orders: { where: { status: { notIn: ['REJECTED', 'CANCELLED'] } }, orderBy: { createdAt: 'asc' }, select: { items: { select: { id: true, name: true, qty: true, unitPrice: true, lineTotal: true } } } } } } } } } } }),
-    prisma.menuItem.findMany({ where: { active: true, inStock: true, category: { active: true } }, orderBy: { name: 'asc' }, select: { id: true, name: true, price: true, modifierGroups: { orderBy: { sort: 'asc' }, include: { options: { orderBy: { sort: 'asc' } } } } } }),
+          orders: { where: { status: { notIn: ['REJECTED', 'CANCELLED'] } }, orderBy: { createdAt: 'asc' }, select: { items: { select: { id: true, name: true, qty: true, unitPrice: true, lineTotal: true } } } } } } } } } }),
+    prisma.menuItem.findMany({ where: { active: true, inStock: true, category: { active: true } }, orderBy: { name: 'asc' }, select: { id: true, name: true, price: true, imageUrl: true, category: { select: { imageUrl: true, name: true, sort: true } }, modifierGroups: { orderBy: { sort: 'asc' }, include: { options: { orderBy: { sort: 'asc' } } } } } }),
     prisma.settings.findUnique({ where: { id: 1 }, select: { restaurantName: true, address: true, phone: true, binNumber: true, paidTableFreeMinutes: true } }),
     prisma.bill.findMany({ where: { status: 'PAID', paidAt: { gte: new Date(`${today}T00:00:00+06:00`) } }, select: { paymentMethod: true, payments: true, total: true } }),
     prisma.shift.findFirst({ where: { closedAt: null } }),
     prisma.shift.findFirst({ where: { closedAt: { not: null } }, orderBy: { closedAt: 'desc' } }),
   ])
+  const combos = await prisma.comboTemplate.findMany({ where: { active: true }, include: { steps: { orderBy: { sort: 'asc' }, include: { options: { where: { active: true }, orderBy: { sort: 'asc' } } } } } })
   const sums: Record<string, { method: string; total: number; count: number }> = {}
   for (const b of bills) for (const p of paymentParts(b)) {
     const row = (sums[p.method] ??= { method: p.method, total: 0, count: 0 })
     row.total += p.amount
     row.count += 1
   }
-  return json({ tables, items, restaurant, today, paid: Object.values(sums), shift, lastShift })
+  // Best sellers of the last 30 days, for the cashier's Popular row.
+  const sold = await prisma.orderItem.groupBy({ by: ['menuItemId'], where: { menuItemId: { not: null }, order: { createdAt: { gte: new Date(Date.now() - 30 * 86400_000) }, status: { notIn: ['REJECTED', 'CANCELLED'] } } }, _sum: { qty: true }, orderBy: { _sum: { qty: 'desc' } }, take: 30 })
+  const popular = sold.map((s) => s.menuItemId)
+  return json({ popular, combos, tables, items, restaurant, today, paid: Object.values(sums), shift, lastShift })
 })
 
 const id = z.string().max(40)
@@ -41,6 +45,7 @@ const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('openShift'), cash: z.number().int().min(0).max(100_000_000) }),
   z.object({ action: z.literal('closeShift'), cash: z.number().int().min(0).max(100_000_000) }),
   z.object({ action: z.literal('move'), sessionId: id, tableId: id }),
+  z.object({ action: z.literal('voidItem'), itemId: id, reason: z.string().trim().min(1).max(200) }),
   z.object({ action: z.literal('minutes'), value: z.number().int().min(5).max(240) }),
 ])
 
@@ -50,6 +55,23 @@ export const POST = route(async (req) => {
   await prisma.$transaction(async (tx) => {
     if (b.action === 'minutes') {
       await tx.settings.update({ where: { id: 1 }, data: { paidTableFreeMinutes: b.value } })
+    } else if (b.action === 'voidItem') {
+      const item = await tx.orderItem.findUniqueOrThrow({ where: { id: b.itemId }, include: { order: { include: { items: true } } } })
+      const { order } = item
+      // Touching the bill first locks it, so a payment cannot slip in meanwhile.
+      const lock = await tx.bill.updateMany({ where: { id: order.billId, status: { in: ['OPEN', 'PENDING_COLLECTION'] } }, data: { total: { increment: 0 } } })
+      if (!lock.count || order.status === 'CANCELLED' || order.status === 'REJECTED') throw new HttpError(409, 'This item can no longer be cancelled')
+      if (order.items.length === 1) await tx.order.update({ where: { id: order.id }, data: { status: 'CANCELLED', rejectedReason: b.reason } })
+      else {
+        await tx.orderItem.delete({ where: { id: item.id } })
+        await tx.order.update({ where: { id: order.id }, data: { subtotal: { decrement: item.lineTotal } } })
+      }
+      const bill = await recomputeBill(tx, order.billId)
+      if (!bill.subtotal && bill.discount) {
+        await tx.bill.update({ where: { id: bill.id }, data: { discount: 0, discountReason: null, discountBy: null } })
+        await recomputeBill(tx, bill.id)
+      }
+      await audit(tx, { staffId: me.id, action: 'ITEM_CANCELLED', entity: 'Bill', entityId: order.billId, details: { item: item.name, qty: item.qty, amount: item.lineTotal, reason: b.reason } })
     } else if (b.action === 'openShift') {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('shift'))`
       if (await tx.shift.count({ where: { closedAt: null } })) throw new HttpError(409, 'A shift is already open')

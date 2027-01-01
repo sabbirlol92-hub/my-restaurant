@@ -26,8 +26,8 @@ export default function Kitchen() {
       {shown?.length === 0 && <p>No orders waiting. All caught up!</p>}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {shown?.map((o) => (
-          <article key={o.id} className="rounded-lg border bg-card p-4">
-            <h2 className="flex justify-between text-lg font-bold"><span>#{o.orderNumber} {o.mode === 'DINE_IN' ? `Table ${o.tableNumber}` : o.mode}</span><span>{elapsed(o.createdAt, now)}</span></h2>
+          <article key={o.id} className={`rounded-lg border bg-card p-4 ${now - Date.parse(o.createdAt) > 15 * 60_000 ? 'border-4 border-red-600' : ''}`}>
+            <h2 className="flex justify-between text-lg font-bold"><span>#{o.orderNumber} {o.mode === 'DINE_IN' ? `Table ${o.tableNumber}` : o.mode}</span><span className={now - Date.parse(o.createdAt) > 15 * 60_000 ? 'text-red-600' : ''}>{elapsed(o.createdAt, now)}</span></h2>
             <ul className="my-3 space-y-2">
               {o.items.map((i) => <li key={i.id}><b>{i.qty}×</b> {i.name}<div className="text-sm text-muted-foreground">{[...i.modifiers.map((m) => m.name), i.notes].filter(Boolean).join(', ')}</div></li>)}
             </ul>

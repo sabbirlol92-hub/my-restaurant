@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import useSWR from 'swr'
+import { AddonEditor } from '@/components/addon-editor'
 import { api, fetcher } from '@/lib/api-client'
 
 type Row = Record<string, any>
@@ -12,13 +13,13 @@ const about = [['description', 'Description']]
 const show = ['active', 'Visible', 'bool']
 const order = ['sort', 'Order (lower shows first)', 'number']
 const forms = {
-  category: [...names, order, show],
-  item: [...names, ...about, ['price', 'Price (৳)', 'money'], ['imageUrl', 'Image', 'image'], order, ['inStock', 'In stock', 'bool'], show],
+  category: [...names, ['imageUrl', 'Section cover photo', 'image'], order, show],
+  item: [...names, ...about, ['price', 'Price (৳)', 'money'], ['imageUrl', 'Image', 'image'], ['dailyStock', 'Portions per day (0 = no tracking)', 'number'], order, ['inStock', 'In stock', 'bool'], show],
   combo: [...names, ...about, ['basePrice', 'Base price (৳)', 'money'], ['imageUrl', 'Image', 'image'], show],
   step: [...names, ['minSelect', 'Minimum choices (1 or more = required)', 'number'], ['maxSelect', 'Maximum choices', 'number'], order],
   option: [...names, ['price', 'Extra price (৳)', 'money'], ['layerImageUrl', 'Tray image (transparent PNG)', 'image'], order, ['active', 'In stock', 'bool']],
 }
-const blank: Row = { name: '', nameBn: '', description: '', descriptionBn: '', price: 0, basePrice: 0, imageUrl: '', layerImageUrl: '', sort: 0, minSelect: 0, maxSelect: 1, active: true, inStock: true }
+const blank: Row = { dailyStock: 0, name: '', nameBn: '', description: '', descriptionBn: '', price: 0, basePrice: 0, imageUrl: '', layerImageUrl: '', sort: 0, minSelect: 0, maxSelect: 1, active: true, inStock: true }
 const input = 'w-full rounded border p-2'
 const button = 'rounded bg-brand px-3 py-2 text-brand-foreground disabled:opacity-50'
 
@@ -26,6 +27,7 @@ export default function Menu() {
   const { data, error, mutate } = useSWR<Data>('/api/admin', fetcher)
   const [edit, setEdit] = useState<Edit>()
   const [busy, setBusy] = useState(false)
+  const [addons, setAddons] = useState<{ id: string; name: string }>()
   async function send(body: Row) {
     setBusy(true)
     try { await api('/api/admin', { body }); await mutate(); return true } catch (e) { alert((e as Error).message); return false } finally { setBusy(false) }
@@ -69,6 +71,7 @@ export default function Menu() {
         return <button disabled={busy} aria-pressed={row[key]} className={`rounded-full px-3 py-1 text-sm font-bold disabled:opacity-50 ${row[key] ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}
           onClick={() => void send({ action: 'save', entity, id: row.id, data: { ...row, [key]: !row[key], imageUrl: row.imageUrl ?? '', layerImageUrl: row.layerImageUrl ?? '' } })}>● {row[key] ? 'Available' : 'Sold out'}</button>
       })()}
+      {entity === 'item' && <button className="underline" onClick={() => setAddons({ id: row.id, name: row.name })}>Add-ons</button>}
       <button className="underline" onClick={() => open(entity, row)}>Edit</button>
       <button className="text-red-700" onClick={() => { if (confirm(`Delete ${row.name}?`)) void send(remove) }}>Delete</button>
     </div>
@@ -89,7 +92,7 @@ export default function Menu() {
           {add('Add food or drink', 'item', c.id)}
         </section>
       ))}
-      <h2 className="mt-8 text-xl font-bold">Platter builder</h2>
+      <h2 className="mt-8 text-xl font-bold">Platter / Combo meals</h2>
       {add('Add platter', 'combo')}
       {data.combos.map((p) => (
         <section key={p.id} className="mt-4 rounded border p-3">
@@ -108,6 +111,7 @@ export default function Menu() {
         </section>
       ))}
       </div>
+      {addons && <AddonEditor key={addons.id} item={addons} onClose={() => setAddons(undefined)} />}
       {edit && (
         <div className="fixed inset-0 z-50 overflow-y-auto lg:sticky lg:top-24 lg:z-0 lg:max-h-[calc(100vh-7rem)]">
           <form onSubmit={submit} className="min-h-full space-y-3 border bg-white p-4 lg:min-h-0">

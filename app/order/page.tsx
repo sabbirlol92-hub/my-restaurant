@@ -4,6 +4,7 @@ import useSWR from 'swr'
 import { api, fetcher, newIdempotencyKey } from '@/lib/api-client'
 import { Builder } from '@/components/customer/builder'
 import { LangProvider, useLang } from '@/components/customer/lang-provider'
+import { isDrinkName, isFries, isMainName } from '@/lib/meal'
 import { useChime } from '@/lib/realtime-client'
 import type { CustomerBill } from '@/lib/bill-public'
 
@@ -31,6 +32,8 @@ function Order() {
   const [building, setBuilding] = useState(false)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
+  const [offer, setOffer] = useState(false)
+  const { data: popular } = useSWR<string[]>('/api/popular', fetcher)
   useEffect(() => {
     const q = new URLSearchParams(location.search)
     const t = { tableId: q.get('table') ?? '', token: q.get('token') ?? '' }
@@ -79,6 +82,11 @@ function Order() {
     setBusy(false)
   }
 
+  const menu = data?.flatMap((c) => c.items) ?? []
+  const simple = (i: Item) => !i.modifierGroups.some((g) => (g as { minSelect?: number }).minSelect)
+  const fries = menu.find((i) => isFries(i) && simple(i))
+  const drink = menu.find((i) => isDrinkName(i) && simple(i))
+
   if (session?.state !== 'member') {
     return <div className="p-6">{session ? pick('Table currently in use. Please ask staff.', 'টেবিলটি ব্যবহার হচ্ছে।') : msg || '…'}
       {session && <form className="mt-4 flex flex-col gap-2" onSubmit={(e) => {
@@ -126,6 +134,9 @@ function Order() {
         {[{ id: '', name: 'All' }, ...(data ?? [])].map((c) => <button key={c.id} aria-pressed={category === c.id} onClick={() => setCategory(c.id)} className={`whitespace-nowrap rounded-full border px-4 py-1.5 text-sm font-bold ${category === c.id ? 'bg-[#d9231c] text-white' : 'bg-card'}`}>{c.name}</button>)}
       </div>
       <Chat billId={session.billId} />
+      {!search && !category && !!popular?.length && <section className="mt-3"><h2 className="font-bold">🔥 {pick('Popular', 'জনপ্রিয়')}</h2>
+        <div className="mt-1 flex gap-2 overflow-x-auto">{popular.map((id) => menu.find((i) => i.id === id)).map((i) => i && <button key={i.id} className="w-32 shrink-0 rounded-xl border bg-card p-2 text-left text-sm" onClick={() => setSearch(i.name)}>{i.imageUrl && <img src={i.imageUrl} alt="" className="mb-1 h-20 w-full rounded-lg object-cover" />}<b>{pick(i.name, i.nameBn)}</b><br />{money(i.price)}</button>)}</div>
+      </section>}
       {data?.filter((c) => !category || c.id === category).map((c) => ({ ...c, items: c.items.filter((i) => i.name.toLowerCase().includes(search.trim().toLowerCase())) })).filter((c) => c.items.length).map((c) => (
         <section key={c.id} className="mt-6">
           <h2 className="font-bold">{pick(c.name, c.nameBn)}</h2>
@@ -143,6 +154,7 @@ function Order() {
                       const ids = picked[i.id] ?? []
                       const extra = i.modifierGroups.flatMap((g) => g.options).filter((o) => ids.includes(o.id)).reduce((s, o) => s + o.price, 0)
                       change([...cart, { item: i, optionIds: ids, price: i.price + extra }])
+                      if (isMainName(i.name)) setOffer(true)
                     }
                     const box = `${i.imageUrl ? '-mt-4' : ''} relative rounded-lg border border-[#d9231c] bg-white text-sm font-extrabold text-[#d9231c] shadow`
                     if (!count) return <button className={`${box} px-6 py-1.5`} onClick={add}>ADD</button>
@@ -165,6 +177,10 @@ function Order() {
       ))}
       <footer className="fixed inset-x-0 bottom-0 max-h-[60vh] overflow-y-auto border-t bg-card p-3">
         {cart.map((l, n) => <div key={n} className="flex justify-between text-sm"><span>{pick(l.item.name, l.item.nameBn)} {money(l.price)}</span><button onClick={() => change(cart.filter((_, x) => x !== n))}>{pick('Remove', 'বাদ')}</button></div>)}
+        {offer && cart.length > 0 && fries && drink && <div className="my-2 flex gap-2">
+          <button className="flex-1 rounded-lg border-2 border-brand p-2 text-sm font-bold" onClick={() => { change([...cart, ...[fries, drink].map((x) => ({ item: x, optionIds: [], price: x.price }))]); setOffer(false) }}>{pick('Make it a meal?', 'মিল বানাবেন?')} +{fries.name}, {drink.name} ({money(fries.price + drink.price)})</button>
+          <button aria-label="Close" onClick={() => setOffer(false)}>✕</button>
+        </div>}
         <p role="status">{msg}</p>
         <WalletPay billId={session.billId} />
         <div className="flex gap-2">

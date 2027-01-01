@@ -1,7 +1,7 @@
 'use client'
 import { useState } from 'react'
 import useSWR from 'swr'
-import { OrderForm } from '@/components/admin-order-form'
+import { PosMenu } from '@/components/pos-menu'
 import { api, fetcher } from '@/lib/api-client'
 import { formatBDT } from '@/lib/money'
 import { printReceipt } from '@/lib/print-receipt'
@@ -28,6 +28,7 @@ export default function Cashier() {
   return (
     <main className="mx-auto max-w-xl p-4">
       <h1>Cashier</h1>
+      <button className="mb-3 w-full rounded-xl bg-brand p-4 text-lg font-bold text-brand-foreground" onClick={() => { setSelected(''); setAdding(true) }}>+ New order</button>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
         {data.tables.map((t: any) => {
           const s = t.sessions[0]
@@ -43,7 +44,7 @@ export default function Cashier() {
       {table && (
         <section className="mt-3 rounded-xl border p-3">
           <b>Table {table.number}{bill && ` · Bill #${bill.billNumber}`}</b>
-          {bill?.orders.flatMap((o: any) => o.items).map((i: any) => <div key={i.id} className="flex justify-between text-sm"><span>{i.qty}× {i.name}</span><span>{formatBDT(i.lineTotal)}</span></div>)}
+          {bill?.orders.flatMap((o: any) => o.items).map((i: any) => <div key={i.id} className="flex justify-between text-sm"><span>{i.qty}× {i.name}</span><span>{formatBDT(i.lineTotal)}{['OPEN', 'PENDING_COLLECTION'].includes(bill.status) && <button aria-label={`Cancel ${i.name}`} className="ml-2 text-red-700" onClick={() => { const reason = prompt(`Why cancel ${i.qty}× ${i.name}?`)?.trim(); if (reason) void send({ action: 'voidItem', itemId: i.id, reason }) }}>✕</button>}</span></div>)}
           {bill?.discount > 0 && <p className="text-sm">Discount −{formatBDT(bill.discount)} ({bill.discountReason})</p>}
           {bill && <p className="my-1 font-bold">Total {formatBDT(bill.total)}{bill.status === 'PAID' && ' · Paid'}</p>}
           <div className="my-2 flex flex-wrap gap-2">
@@ -73,7 +74,7 @@ export default function Cashier() {
           {bill && bill.status !== 'PAID' && bill.total > 0 && <Pay key={bill.id} bill={bill} send={send} />}
         </section>
       )}
-      {adding && table && <OrderForm kind="table" tableId={table.id} items={data.items} tables={data.tables} onSend={(b) => send(b, '/api/staff/board')} onClose={() => setAdding(false)} />}
+      {adding && <PosMenu tableId={table?.id ?? ''} items={data.items} popular={data.popular} combos={data.combos} tables={data.tables} restaurant={data.restaurant} onDone={() => void mutate()} onClose={() => setAdding(false)} />}
 
       <Shift shift={data.shift} last={data.lastShift} send={send} />
 
@@ -95,7 +96,7 @@ export default function Cashier() {
   )
 }
 
-function Pay({ bill, send }: { bill: any; send: (body: object) => Promise<boolean> }) {
+function Pay({ bill, send }: { bill: any; send: (body: object, url?: string) => Promise<boolean> }) {
   const [method, setMethod] = useState<string>(bill.paymentMethod ?? 'CASH')
   const [given, setGiven] = useState('')
   const [split, setSplit] = useState(false)
@@ -118,6 +119,7 @@ function Pay({ bill, send }: { bill: any; send: (body: object) => Promise<boolea
         {!badSplit && <p className="text-sm">{label[method]} {formatBDT(bill.total - part)} + {label[other]} {formatBDT(part)}</p>}
       </>}
       {cashDue > 0 && !badSplit && <>
+        <div className="flex gap-2">{[500, 1000].map((n) => <button key={n} type="button" className="flex-1 rounded-lg border p-2 font-bold" onClick={() => setGiven(String(n))}>৳{n}</button>)}</div>
         <input type="number" inputMode="decimal" min="0" placeholder="Cash received (৳)" value={given} onChange={(e) => setGiven(e.target.value)} />
         {given !== '' && <p className="text-lg font-bold" style={{ color: short ? '#b91c1c' : '#15803d' }}>{short ? `Short ${formatBDT(-change)}` : `Change to return ${formatBDT(change)}`}</p>}
       </>}
@@ -126,7 +128,7 @@ function Pay({ bill, send }: { bill: any; send: (body: object) => Promise<boolea
   )
 }
 
-function Discount({ bill, send }: { bill: any; send: (body: object) => Promise<boolean> }) {
+function Discount({ bill, send }: { bill: any; send: (body: object, url?: string) => Promise<boolean> }) {
   return (
     <details className="mb-2">
       <summary className="text-sm font-bold">Discount</summary>
@@ -139,7 +141,7 @@ function Discount({ bill, send }: { bill: any; send: (body: object) => Promise<b
   )
 }
 
-function Shift({ shift, last, send }: { shift: any; last: any; send: (body: object) => Promise<boolean> }) {
+function Shift({ shift, last, send }: { shift: any; last: any; send: (body: object, url?: string) => Promise<boolean> }) {
   const diff = last ? last.countedCash - last.expectedCash : 0
   return (
     <section className="mt-4 rounded-xl border p-3">

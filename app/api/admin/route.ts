@@ -24,8 +24,8 @@ const url = z.union([z.literal(''), z.string().url().max(600), z.string().regex(
 const sort = z.number().int().min(0).max(999)
 const base = { name, nameBn: name }
 const shapes = {
-  category: z.object({ ...base, sort, active: z.boolean() }),
-  item: z.object({ ...base, description: text, descriptionBn: text, price, imageUrl: url, sort, inStock: z.boolean(), active: z.boolean() }),
+  category: z.object({ ...base, imageUrl: url, sort, active: z.boolean() }),
+  item: z.object({ ...base, description: text, descriptionBn: text, price, imageUrl: url, dailyStock: z.number().int().min(0).max(10000).default(0), sort, inStock: z.boolean(), active: z.boolean() }),
   combo: z.object({ ...base, description: text, descriptionBn: text, basePrice: price, imageUrl: url, active: z.boolean() }),
   step: z.object({ ...base, sort, minSelect: z.number().int().min(0).max(50), maxSelect: z.number().int().min(1).max(50) }),
   option: z.object({ ...base, sort, price, layerImageUrl: url, active: z.boolean() }),

@@ -200,6 +200,7 @@ model JoinRequest {
 }
 
 model Category {
+  imageUrl String?
   id     String     @id @default(cuid())
   name   String
   nameBn String
@@ -209,6 +210,7 @@ model Category {
 }
 
 model MenuItem {
+  dailyStock     Int             @default(0)
   id             String          @id @default(cuid())
   categoryId     String
   category       Category        @relation(fields: [categoryId], references: [id], onDelete: Cascade)

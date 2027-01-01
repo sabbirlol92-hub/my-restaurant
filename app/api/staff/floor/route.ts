@@ -17,8 +17,10 @@ export const GET = route(async () => {
     prisma.order.findMany({ where: { status: { in: ['PLACED', 'ACCEPTED', 'READY'] } }, select: { id: true, orderNumber: true, status: true, mode: true, tableNumber: true } }),
     prisma.bill.findMany({ where: { status: 'PENDING_VERIFICATION' }, select: { id: true, billNumber: true, total: true, trxId: true } }),
   ])
+  const map = await prisma.diningTable.findMany({ where: { active: true }, orderBy: { number: 'asc' }, select: { id: true, number: true, zone: true,
+    sessions: { where: { status: { not: 'CLOSED' } }, orderBy: { startedAt: 'desc' }, take: 1, select: { id: true, startedAt: true, bill: { select: { status: true, total: true } } } } } })
   const autoAccept = (await prisma.settings.findUnique({ where: { id: 1 } }))?.autoAcceptDineIn ?? true
-  return json({ alerts, tables, orders, payments: can(viewer.role, 'billing.verify') ? payments : [], autoAccept })
+  return json({ map, alerts, tables, orders, payments: can(viewer.role, 'billing.verify') ? payments : [], autoAccept })
 })
 
 const schema = z.object({ action: z.enum(['resolve', 'approve', 'served', 'reject', 'rejectPayment', 'cashClose', 'release', 'accept', 'autoOn', 'autoOff']), id: z.string() })
