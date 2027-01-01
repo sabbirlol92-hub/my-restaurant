@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { api } from '@/lib/api-client'
 
-const links = [['/admin', '💳', 'Payments'], ['/admin/floor', '🛎️', 'Floor & Tables'], ['/admin/online', '📦', 'Online Orders'], ['/kitchen', '👨‍🍳', 'Kitchen'], ['/admin/tables', '🔳', 'Table QR'], ['/admin/menu', '🍽️', 'Menu'], ['/admin/staff', '👥', 'Staff'], ['/admin/manage', '⚙️', 'Payment Numbers'], ['/admin/storage', '💾', 'Storage']]
+const links = [['/admin/orders', '🧾', 'Orders'], ['/admin', '💳', 'Payments'], ['/admin/floor', '🛎️', 'Floor & Tables'], ['/admin/online', '📦', 'Online Orders'], ['/kitchen', '👨‍🍳', 'Kitchen'], ['/admin/tables', '🔳', 'Table QR'], ['/admin/menu', '🍽️', 'Menu'], ['/admin/staff', '👥', 'Staff'], ['/admin/manage', '⚙️', 'Payment Numbers'], ['/admin/storage', '💾', 'Storage']]
 
 const css = `
 .sk{--brand:#2e5c8a;--brand-foreground:#fff;--background:#eff0f3;--card:#fff;--border:#dbdde2;--foreground:#1d232c;display:flex;min-height:100vh;background:#eff0f3;color:#1d232c}
@@ -20,6 +20,7 @@ const css = `
 .sk main p:has(>progress){background:#fff;border:1px solid #dbdde2;border-radius:1rem;padding:1rem;font-weight:600}
 .sk progress{height:.7rem;accent-color:#2e5c8a;margin-top:.5rem}
 .sk main button.bg-brand{border-radius:.8rem}
+.sk main button[aria-pressed="true"]{background:#2e5c8a;color:#fff}
 @media print{.sk aside,.no-print{display:none!important}}
 `
 

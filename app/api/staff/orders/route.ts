@@ -20,6 +20,7 @@ export const GET = route(async (req) => {
 const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('advance'), id: z.string(), from: z.enum(['PLACED', 'ACCEPTED', 'PREPARING']) }),
   z.object({ action: z.literal('paid'), id: z.string() }),
+  z.object({ action: z.literal('ready'), id: z.string() }),
 ])
 
 export const POST = route(async (req) => {
@@ -32,6 +33,14 @@ export const POST = route(async (req) => {
       PREPARING: { status: 'READY' as const, readyAt: new Date() },
     }[b.from]
     const r = await prisma.order.updateMany({ where: { id: b.id, status: b.from }, data })
+    if (!r.count) throw new HttpError(409, 'Already updated')
+    const o = await prisma.order.findUniqueOrThrow({ where: { id: b.id } })
+    await notifyOps('orders', { billId: o.billId })
+    return json({ ok: true })
+  }
+  if (b.action === 'ready') {
+    await requireStaff('kds.use')
+    const r = await prisma.order.updateMany({ where: { id: b.id, status: { in: ['ACCEPTED', 'PREPARING'] } }, data: { status: 'READY', readyAt: new Date() } })
     if (!r.count) throw new HttpError(409, 'Already updated')
     const o = await prisma.order.findUniqueOrThrow({ where: { id: b.id } })
     await notifyOps('orders', { billId: o.billId })

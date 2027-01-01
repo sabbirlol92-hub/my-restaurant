@@ -40,6 +40,9 @@ export const POST = route(async (req) => {
   await rateLimit(`orders-ip:${clientIp(req)}`, 12, 600)
   const priced = await priceLines(body.lines)
   const settings = await getSettings()
+  if (!(await prisma.settings.findUnique({ where: { id: 1 }, select: { acceptingOrders: true } }))?.acceptingOrders) {
+    throw new HttpError(409, 'We are not taking orders right now. Please ask staff.', 'CLOSED')
+  }
 
   try {
     if (body.mode === 'DINE_IN') {

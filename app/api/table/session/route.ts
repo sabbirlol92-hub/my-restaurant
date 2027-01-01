@@ -45,6 +45,13 @@ export const POST = route(async (req) => {
   }
   if (!session) return json({ state: 'error' }, { status: 500 })
 
+  if (session.primaryDeviceHash === 'staff') {
+    // Staff opened this table; the first guest to scan becomes its owner (atomic).
+    await prisma.tableSession.updateMany({ where: { id: session.id, primaryDeviceHash: 'staff' }, data: { primaryDeviceHash: device, deviceHashes: [device] } })
+    session = await getLiveSession(table.id)
+    if (!session) return json({ state: 'error' }, { status: 500 })
+  }
+
   if (session.deviceHashes.includes(device)) {
     await touchSession(session.id)
     return json({

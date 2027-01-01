@@ -1,12 +1,14 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
 import { api, fetcher, newIdempotencyKey } from '@/lib/api-client'
 import { Builder } from '@/components/customer/builder'
-import { LangProvider, LangToggle, useLang } from '@/components/customer/lang-provider'
+import { LangProvider, useLang } from '@/components/customer/lang-provider'
+import { useChime } from '@/lib/realtime-client'
+import type { CustomerBill } from '@/lib/bill-public'
 
 type Option = { id: string; name: string; nameBn: string; price: number }
-type Item = { id: string; name: string; nameBn: string; price: number; imageUrl: string | null
+type Item = { id: string; name: string; nameBn: string; description: string; price: number; imageUrl: string | null
   modifierGroups: { id: string; name: string; nameBn: string; maxSelect: number; options: Option[] }[] }
 type Cat = { id: string; name: string; nameBn: string; items: Item[] }
 type Line = { item: Item; optionIds: string[]; price: number }
@@ -26,7 +28,9 @@ function Order() {
   const [msg, setMsg] = useState('')
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
-  const [building, setBuilding] = useState(true)
+  const [building, setBuilding] = useState(false)
+  const [search, setSearch] = useState('')
+  const [category, setCategory] = useState('')
   useEffect(() => {
     const q = new URLSearchParams(location.search)
     const t = { tableId: q.get('table') ?? '', token: q.get('token') ?? '' }
@@ -39,9 +43,30 @@ function Order() {
     const id = setInterval(() => api<Session>('/api/table/session', { body: table }).then(setSession).catch(() => {}), 5000)
     return () => clearInterval(id)
   }, [session?.state, table])
-  const { data: view } = useSWR<{ bill: { orders: { id: string; orderNumber: number; status: string }[] } }>(session?.billId ? `/api/bills/${session.billId}` : null, fetcher, { refreshInterval: 5000 })
+  const { data: view } = useSWR<{ bill: CustomerBill }>(session?.billId ? `/api/bills/${session.billId}` : null, fetcher, { refreshInterval: 5000 })
 
   const change = (c: Line[]) => { setCart(c); setKey(newIdempotencyKey()) }
+  const [billOpen, setBillOpen] = useState(false)
+  const [details, setDetails] = useState('')
+  const [toast, setToast] = useState('')
+  const chime = useChime()
+  const statuses = useRef<Record<string, string>>({})
+  useEffect(() => {
+    for (const o of view?.bill.orders ?? []) {
+      const text = ({ ACCEPTED: 'has been accepted', PREPARING: 'is being prepared', READY: 'is ready', SERVED: 'has been served', REJECTED: 'was declined', CANCELLED: 'was cancelled' } as Record<string, string>)[o.status]
+      if (text && statuses.current[o.id] && statuses.current[o.id] !== o.status) {
+        setToast(`Your order #${o.orderNumber} ${text}`)
+        chime.play()
+        navigator.vibrate?.(200)
+      }
+      statuses.current[o.id] = o.status
+    }
+  }, [view])
+  useEffect(() => {
+    if (!toast) return
+    const id = setTimeout(() => setToast(''), 6000)
+    return () => clearTimeout(id)
+  }, [toast])
   function toggle(itemId: string, group: Item['modifierGroups'][number], id: string) {
     const cur = picked[itemId] ?? []
     const inGroup = cur.filter((x) => group.options.some((o) => o.id === x))
@@ -68,11 +93,20 @@ function Order() {
   }
   return (
     <main className="mx-auto max-w-lg p-4 pb-48">
-      <header className="flex items-center justify-between"><h1 className="text-xl font-bold">{pick('Table', 'টেবিল')} {session.tableNumber}</h1><LangToggle /></header>
+      <header className="relative -mx-4 -mt-4">
+        <img src="/menu/hero.png" alt="" className="h-40 w-full object-cover" />
+        <span className="absolute right-3 top-3 rounded-full bg-white px-3 py-1 text-sm font-bold text-black shadow">Table {session.tableNumber}</span>
+        <h1 className="px-4 pt-3 text-2xl font-extrabold">Shorshe</h1>
+      </header>
+      {toast && <button role="status" onClick={() => setToast('')} className="fixed inset-x-4 top-4 z-30 rounded-xl bg-green-700 p-3 text-sm font-bold text-white shadow-lg">🔔 {toast} ✕</button>}
+      {billOpen && view && <RunningBill bill={view.bill} onClose={() => setBillOpen(false)} onRequest={() => run(() => api('/api/table/alert', { body: { ...table, kind: 'bill' } }), 'Final bill requested. Staff are on the way.')} busy={busy} message={msg} />}
+      <div className="mt-2 flex gap-2 text-sm">
+        <button className="flex-1 rounded-xl border bg-card p-2 font-bold" onClick={() => setBillOpen(true)}>🧾 My orders and bill</button>
+        <button className="rounded-xl border bg-card px-3" aria-pressed={chime.enabled} onClick={chime.enabled ? chime.disable : chime.enable}>{chime.enabled ? '🔔' : '🔕'}</button>
+      </div>
       {session.pin && <p className="text-sm">PIN: {session.pin}</p>}
       {building && table && <Builder table={table} onClose={() => setBuilding(false)} />}
       <button className="mt-2 w-full rounded-full bg-[#d9231c] p-3 font-bold text-white" onClick={() => setBuilding(true)}>🍗 {pick('Build your platter', 'নিজের প্ল্যাটার বানান')}</button>
-      <img src="/menu/hero.png" alt="" className="mt-2 h-36 w-full rounded-2xl object-cover" />
       <div className="mt-3 grid grid-cols-4 gap-2 text-xs">
         {([['waiter', '🛎️', 'Waiter', 'ওয়েটার'], ['water', '💧', 'Water', 'পানি'], ['bill', '🧾', 'Bill', 'বিল'], ['clean', '🧽', 'Clean', 'পরিষ্কার']] as const).map(([kind, icon, en, bn]) => (
           <button key={kind} disabled={busy} className="rounded-xl border bg-card p-2" onClick={() => run(() => api('/api/table/alert', { body: { ...table, kind } }), pick('Staff notified', 'স্টাফকে জানানো হয়েছে'))}>{icon}<br />{pick(en, bn)}</button>
@@ -87,19 +121,38 @@ function Order() {
           </div>
         )
       })}
-      {data?.map((c) => (
+      <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search dishes and drinks" aria-label="Search" className="mt-4 w-full rounded-xl border bg-card p-3" />
+      <div className="sticky top-0 z-10 -mx-4 flex gap-2 overflow-x-auto bg-background px-4 py-2">
+        {[{ id: '', name: 'All' }, ...(data ?? [])].map((c) => <button key={c.id} aria-pressed={category === c.id} onClick={() => setCategory(c.id)} className={`whitespace-nowrap rounded-full border px-4 py-1.5 text-sm font-bold ${category === c.id ? 'bg-[#d9231c] text-white' : 'bg-card'}`}>{c.name}</button>)}
+      </div>
+      <Chat billId={session.billId} />
+      {data?.filter((c) => !category || c.id === category).map((c) => ({ ...c, items: c.items.filter((i) => i.name.toLowerCase().includes(search.trim().toLowerCase())) })).filter((c) => c.items.length).map((c) => (
         <section key={c.id} className="mt-6">
           <h2 className="font-bold">{pick(c.name, c.nameBn)}</h2>
           {c.items.map((i) => (
             <div key={i.id} className="border-b py-3">
-              <div className="flex items-center gap-3">
-                {i.imageUrl && <img src={i.imageUrl} alt="" className="size-16 rounded object-cover" />}
-                <div className="flex-1">{pick(i.name, i.nameBn)}<div>{money(i.price)}</div></div>
-                <button className="rounded bg-brand px-4 py-2 text-brand-foreground" onClick={() => {
-                  const ids = picked[i.id] ?? []
-                  const extra = i.modifierGroups.flatMap((g) => g.options).filter((o) => ids.includes(o.id)).reduce((s, o) => s + o.price, 0)
-                  change([...cart, { item: i, optionIds: ids, price: i.price + extra }])
-                }}>{pick('Add', 'যোগ')}</button>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex-1"><b>{i.name}</b><div className="font-bold">{money(i.price)}</div>
+                  {i.description && <><button className="text-xs underline opacity-70" aria-expanded={details === i.id} onClick={() => setDetails(details === i.id ? '' : i.id)}>{details === i.id ? 'Hide details' : 'Tap for details'}</button>{details === i.id && <p className="text-sm opacity-70">{i.description}</p>}</>}
+                </div>
+                <div className="flex flex-col items-center">
+                  {i.imageUrl && <img src={i.imageUrl} alt="" className="size-24 rounded-xl object-cover" />}
+                  {(() => {
+                    const count = cart.filter((l) => l.item.id === i.id).length
+                    const add = () => {
+                      const ids = picked[i.id] ?? []
+                      const extra = i.modifierGroups.flatMap((g) => g.options).filter((o) => ids.includes(o.id)).reduce((s, o) => s + o.price, 0)
+                      change([...cart, { item: i, optionIds: ids, price: i.price + extra }])
+                    }
+                    const box = `${i.imageUrl ? '-mt-4' : ''} relative rounded-lg border border-[#d9231c] bg-white text-sm font-extrabold text-[#d9231c] shadow`
+                    if (!count) return <button className={`${box} px-6 py-1.5`} onClick={add}>ADD</button>
+                    return <div className={`${box} flex items-center`}>
+                      <button aria-label={`Remove one ${i.name}`} className="px-3 py-1.5" onClick={() => { const n = cart.map((l) => l.item.id).lastIndexOf(i.id); change(cart.filter((_, x) => x !== n)) }}>−</button>
+                      <span>{count}</span>
+                      <button aria-label={`Add one ${i.name}`} className="px-3 py-1.5" onClick={add}>+</button>
+                    </div>
+                  })()}
+                </div>
               </div>
               {i.modifierGroups.map((g) => (
                 <div key={g.id} className="mt-2 flex flex-wrap gap-2 text-sm"><span>{pick(g.name, g.nameBn)}:</span>
@@ -123,6 +176,49 @@ function Order() {
         </div>
       </footer>
     </main>
+  )
+}
+
+function Chat({ billId }: { billId: string }) {
+  const [open, setOpen] = useState(false)
+  const { data, mutate } = useSWR<{ id: string; sender: string; body: string }[]>(open ? `/api/bills/${billId}/chat` : null, fetcher, { refreshInterval: 4000 })
+  const [error, setError] = useState('')
+  return (
+    <div className="my-2">
+      <button className="w-full rounded-xl border bg-card p-2 text-sm font-bold" onClick={() => setOpen(!open)}>💬 Chat with staff</button>
+      {open && <div className="mt-2 rounded-xl border bg-card p-3 text-sm">
+        {data?.map((m) => <p key={m.id} className={m.sender === 'CUSTOMER' ? 'text-right' : ''}>{m.body}</p>)}
+        <form className="mt-2 flex gap-2" onSubmit={async (e) => {
+          e.preventDefault()
+          const f = e.currentTarget
+          try { await api(`/api/bills/${billId}/chat`, { body: { body: new FormData(f).get('body') } }); f.reset(); setError(''); await mutate() } catch (x) { setError((x as Error).message) }
+        }}><input name="body" required maxLength={500} placeholder="Type a message" className="min-w-0 flex-1 rounded border p-2" /><button className="rounded bg-brand px-3 text-brand-foreground">Send</button></form>
+        <p role="alert">{error}</p>
+      </div>}
+    </div>
+  )
+}
+
+function RunningBill({ bill, onClose, onRequest, busy, message }: { bill: CustomerBill; onClose: () => void; onRequest: () => void; busy: boolean; message: string }) {
+  const { money } = useLang()
+  const items = bill.orders.filter((o) => o.status !== 'REJECTED' && o.status !== 'CANCELLED').flatMap((o) => o.items)
+  const row = (label: string, value: number) => <div className="flex justify-between"><span>{label}</span><span>{money(value)}</span></div>
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Running bill" className="fixed inset-0 z-20 flex items-center justify-center bg-black/50 p-4">
+      <div className="max-h-full w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-4 text-sm text-black">
+        <div className="flex justify-between"><b>{bill.status === 'PAID' ? 'Receipt' : 'Running bill'} · Table {bill.tableNumber}</b><button aria-label="Close" onClick={onClose}>✕</button></div>
+        <div className="my-3 space-y-1">{items.length ? items.map((i) => <div key={i.id} className="flex justify-between"><span>{i.qty} × {i.name}</span><span>{money(i.lineTotal)}</span></div>) : <p>Nothing ordered yet.</p>}</div>
+        <div className="border-t pt-2">
+          {row('Subtotal', bill.subtotal)}
+          {bill.serviceCharge > 0 && row('Service charge', bill.serviceCharge)}
+          {bill.vat > 0 && row('VAT', bill.vat)}
+          <div className="font-extrabold">{row('Total', bill.total)}</div>
+        </div>
+        {bill.status === 'PAID' ? <p className="mt-3 text-center font-bold text-green-700">Paid. Thank you!</p>
+          : bill.total > 0 && <button disabled={busy} className="mt-3 w-full rounded-xl bg-[#d9231c] p-3 font-bold text-white disabled:opacity-50" onClick={onRequest}>Request checkout / final bill</button>}
+        <p role="status" className="mt-2 text-center">{message}</p>
+      </div>
+    </div>
   )
 }
 

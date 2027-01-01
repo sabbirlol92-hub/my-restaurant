@@ -100,6 +100,7 @@ model Settings {
   serviceChargeDineInOnly  Boolean  @default(true)
   sessionInactivityMinutes Int      @default(90)
   autoAcceptDineIn         Boolean  @default(true)
+  acceptingOrders          Boolean  @default(true)
   codMaxOpenOrdersPerPhone Int      @default(2)
   codMaxOrdersPerPhoneDay  Int      @default(5)
   cashEnabled              Boolean  @default(true)

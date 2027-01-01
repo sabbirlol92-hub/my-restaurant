@@ -63,6 +63,11 @@ export default function Menu() {
   const line = (entity: Edit['entity'], row: Row, extra: string, remove: Row) => (
     <div className="flex items-center gap-2 border-b py-2">
       <span className="flex-1">{row.name} <span className="text-sm opacity-60">{extra}{row.active === false && ' (hidden)'}{row.inStock === false && ' (out of stock)'}</span></span>
+      {(entity === 'item' || entity === 'option' || entity === 'combo') && (() => {
+        const key = entity === 'item' ? 'inStock' : 'active'
+        return <button disabled={busy} aria-pressed={row[key]} className={`min-w-14 rounded-full px-3 py-1 text-sm font-bold text-white disabled:opacity-50 ${row[key] ? 'bg-green-700' : 'bg-red-700'}`}
+          onClick={() => void send({ action: 'save', entity, id: row.id, data: { ...row, [key]: !row[key], imageUrl: row.imageUrl ?? '', layerImageUrl: row.layerImageUrl ?? '' } })}>{row[key] ? 'On' : 'Off'}</button>
+      })()}
       <button className="underline" onClick={() => open(entity, row)}>Edit</button>
       <button className="text-red-700" onClick={() => { if (confirm(`Delete ${row.name}?`)) void send(remove) }}>Delete</button>
     </div>

@@ -44,7 +44,7 @@ const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('addCategory'), name, nameBn: name }),
   z.object({ action: z.literal('deleteCategory'), id: z.string() }),
   z.object({ action: z.literal('deleteStaff'), id: z.string() }),
-  z.object({ action: z.literal('wallets'), bkashNumber: wallet, nagadNumber: wallet, rocketNumber: wallet }),
+  z.object({ action: z.literal('wallets'), bkashNumber: wallet.optional(), nagadNumber: wallet.optional(), rocketNumber: wallet.optional(), cashEnabled: z.boolean().optional(), bkashEnabled: z.boolean().optional(), nagadEnabled: z.boolean().optional(), rocketEnabled: z.boolean().optional() }),
 ])
 
 export const POST = route(async (req) => {

@@ -39,6 +39,15 @@ export function Builder({ table, onClose }: { table: { tableId: string; token: s
   const [busy, setBusy] = useState(false)
   const { data: bill } = useSWR<{ bill: { orders: { id: string; orderNumber: number; status: string }[] } }>(sent ? `/api/bills/${sent.billId}` : null, fetcher, { refreshInterval: 4000 })
   const combo = data?.[comboIndex]
+  const { data: menu } = useSWR<{ id: string; name: string; items: { id: string; name: string; price: number; imageUrl: string | null; modifierGroups: { minSelect: number }[] }[] }[]>('/api/menu', fetcher)
+  const { data: payments } = useSWR<{ cash?: boolean; wallets: { method: string; number: string; label: string }[] }>('/api/settings', fetcher)
+  const [extras, setExtras] = useState<Record<string, number>>({})
+  const [method, setMethod] = useState('')
+  const [paid, setPaid] = useState('')
+  // Items with a required choice are ordered from the main menu, where the choice can be made.
+  const items = (menu ?? []).flatMap((c) => c.items).filter((i) => i.modifierGroups.every((g) => !g.minSelect))
+  const extraLines = items.filter((i) => extras[i.id])
+  const addExtra = (id: string, d: number) => { setExtras({ ...extras, [id]: Math.max(0, Math.min(20, (extras[id] ?? 0) + d)) }); setKey(newIdempotencyKey()) }
   const red = 'bg-[#d9231c] text-white'
   const shell = 'fixed inset-0 z-50 mx-auto flex max-w-lg flex-col overflow-y-auto bg-[#fdf8f3] p-4 text-[#1d1410]'
   if (!combo) return <div className={shell}><button onClick={onClose}>← {pick('Menu', 'মেনু')}</button><p>{data ? pick('No platter available', 'কোনো প্ল্যাটার নেই') : '…'}</p></div>
@@ -57,16 +66,18 @@ export function Builder({ table, onClose }: { table: { tableId: string; token: s
     if (inStepIds(step).length < step.maxSelect) set([...chosen, o.id])
   }
   const removeOne = (id: string) => { const i = chosen.lastIndexOf(id); set(chosen.filter((_, n) => n !== i)) }
-  const cartTotal = cart.reduce((sum, l) => sum + l.price * l.qty, 0)
+  const cartTotal = cart.reduce((sum, l) => sum + l.price * l.qty, 0) + extraLines.reduce((sum, i) => sum + i.price * extras[i.id], 0)
   function changeQty(i: number, d: number) {
     setCart(cart.map((l, n) => (n === i ? { ...l, qty: Math.min(10, l.qty + d) } : l)).filter((l) => l.qty > 0)); setKey(newIdempotencyKey())
   }
   async function place() {
     setBusy(true); setMsg('')
     try {
-      const lines = cart.map(({ comboId, qty, selections }) => ({ kind: 'combo', comboId, qty, selections }))
-      setSent(await api('/api/orders', { body: { mode: 'DINE_IN', idempotencyKey: key, dineIn: table, lines } }))
+      const lines = [...cart.map(({ comboId, qty, selections }) => ({ kind: 'combo', comboId, qty, selections })), ...extraLines.map((i) => ({ kind: 'item', menuItemId: i.id, qty: extras[i.id], optionIds: [] }))]
+      setSent(await api('/api/orders', { body: { mode: 'DINE_IN', idempotencyKey: key, dineIn: table, lines, note: `Payment: ${method}` } }))
       setView('sent')
+      // Tells staff a waiter should collect the bill; the order is already placed if this fails.
+      if (method === 'Cash to waiter') void api('/api/table/alert', { body: { ...table, kind: 'bill' } }).catch(() => {})
     } catch (e) { setMsg((e as Error).message) }
     setBusy(false)
   }
@@ -92,7 +103,22 @@ export function Builder({ table, onClose }: { table: { tableId: string; token: s
             <button className="rounded-lg border border-red-300 px-3 py-1 font-bold text-red-700" onClick={() => api('/api/table/cancel', { body: { ...table, orderId: order.id } }).catch((e) => setMsg(e.message))}>{pick('Cancel order', 'বাতিল')}</button></div>
         )}
         {cart.map((l, i) => <div key={i} className="mt-3 rounded-xl border bg-white p-3 text-sm"><b>{l.qty}× {pick(l.name, l.nameBn)}</b> — {money(l.price * l.qty)}<p className="opacity-60">{l.summary}</p></div>)}
-        <p role="alert">{msg}</p>
+        {extraLines.map((i) => <p key={i.id} className="mt-2 text-sm">{extras[i.id]}× {i.name}: {money(i.price * extras[i.id])}</p>)}
+        {method.startsWith('Cash') ? <p className="mt-4 rounded-xl bg-white p-3 font-bold">{method === 'Cash to waiter' ? 'Please pay cash to your waiter.' : 'Please pay cash at the counter.'}</p> : paid ? <p className="mt-4 font-bold text-green-700">{paid}</p> : (
+          <form className="mt-4 flex flex-col gap-2 rounded-xl border bg-white p-3 text-sm" onSubmit={async (e) => {
+            e.preventDefault()
+            try {
+              await api(`/api/bills/${sent!.billId}/pay`, { body: { method, ...Object.fromEntries(new FormData(e.currentTarget)) } })
+              setPaid('Payment submitted. Staff will verify it.'); setMsg('')
+            } catch (x) { setMsg((x as Error).message) }
+          }}>
+            <p>Send {bill?.bill && 'total' in bill.bill ? <b>{money(Number(bill.bill.total))}</b> : 'the bill total'} by {method} to <b>{payments?.wallets.find((w) => w.method === method)?.number}</b></p>
+            <input name="senderNumber" required inputMode="numeric" placeholder="Your wallet number" className="rounded border p-3" />
+            <input name="trxId" required placeholder="Transaction ID" className="rounded border p-3" />
+            <button className={`${red} rounded-full p-3 font-bold`}>Submit payment</button>
+          </form>
+        )}
+        <p role="alert" className="text-red-700">{msg}</p>
       </div>
     )
   }
@@ -107,8 +133,22 @@ export function Builder({ table, onClose }: { table: { tableId: string; token: s
             <div className="mt-2 flex items-center justify-between"><b>{money(l.price * l.qty)}</b><span className="rounded-full border px-2"><button className="px-3" aria-label="Less" onClick={() => changeQty(i, -1)}>{l.qty === 1 ? '🗑' : '−'}</button>{l.qty}<button className="px-3" aria-label="More" onClick={() => changeQty(i, 1)}>+</button></span></div></div>
         ))}
         <button className="rounded-full border border-[#d9231c] p-3 font-bold text-[#d9231c]" onClick={() => setView('build')}>+ {pick('Make another', 'আরেকটা বানান')}</button>
+        <h3 className="mt-5 font-bold">Add something else</h3>
+        {items.map((i) => (
+          <div key={i.id} className="flex items-center gap-3 border-b py-2">
+            {i.imageUrl && <img src={i.imageUrl} alt="" className="size-12 rounded object-cover" />}
+            <span className="flex-1 text-sm">{i.name}<br />{money(i.price)}</span>
+            {extras[i.id] > 0 && <><button className="size-8 rounded-full border" aria-label={`Remove one ${i.name}`} onClick={() => addExtra(i.id, -1)}>−</button>{extras[i.id]}</>}
+            <button className="size-8 rounded-full border border-[#d9231c] text-[#d9231c]" aria-label={`Add ${i.name}`} onClick={() => addExtra(i.id, 1)}>+</button>
+          </div>
+        ))}
+        <h3 className="mt-5 font-bold">Choose payment</h3>
+        <div className="my-2 flex flex-wrap gap-2">
+          {[...(payments?.cash ? ['Cash at counter', 'Cash to waiter'] : []), ...(payments?.wallets.map((w) => w.method) ?? [])].map((m) => <button key={m} aria-pressed={method === m} className={`rounded-full border px-4 py-2 text-sm font-bold ${method === m ? red : 'bg-white'}`} onClick={() => { setMethod(m); setKey(newIdempotencyKey()) }}>{m}</button>)}
+        </div>
+        <p className="text-xs opacity-60">VAT and service charge, if any, are added to the bill.</p>
         <p role="alert" className="my-2 text-red-700">{msg}</p>
-        <button disabled={busy || !cart.length} className={`${red} mt-auto flex justify-between rounded-full p-4 font-bold disabled:opacity-40`} onClick={place}><span>{pick('Place order', 'অর্ডার দিন')}</span><span>{money(cartTotal)}</span></button>
+        <button disabled={busy || !method || (!cart.length && !extraLines.length)} className={`${red} sticky bottom-0 mt-auto flex shrink-0 justify-between rounded-full p-4 font-bold disabled:opacity-40`} onClick={place}><span>{pick('Place order', 'অর্ডার দিন')}</span><span>{money(cartTotal)}</span></button>
       </div>
     )
   }
