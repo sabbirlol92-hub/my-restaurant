@@ -72,29 +72,7 @@ async function main() {
     },
   })
 
-  const sharedPassword = process.env.SEED_STAFF_PASSWORD ?? randomBytes(9).toString('base64url')
-  const passwordHash = await bcrypt.hash(sharedPassword, 10)
-  const staff: { name: string; email: string; role: Role; pin: string }[] = [
-    { name: 'Rahim Chowdhury', email: 'owner@shorshe.kitchen', role: 'OWNER', pin: '1111' },
-    { name: 'Nusrat Jahan', email: 'manager@shorshe.kitchen', role: 'MANAGER', pin: '2222' },
-    { name: 'Tanvir Ahmed', email: 'cashier@shorshe.kitchen', role: 'CASHIER', pin: '3333' },
-    { name: 'Sumon Mia', email: 'waiter@shorshe.kitchen', role: 'WAITER', pin: '4444' },
-    { name: 'Jamal Hossain', email: 'rider@shorshe.kitchen', role: 'RIDER', pin: '5555' },
-    { name: 'Abdul Karim', email: 'kitchen@shorshe.kitchen', role: 'KITCHEN', pin: '6666' },
-  ]
-  let createdStaff = 0
-  for (const s of staff) {
-    const exists = await prisma.staff.findUnique({ where: { email: s.email } })
-    if (exists) continue
-    await prisma.staff.create({
-      data: { name: s.name, email: s.email, role: s.role, passwordHash, pinHash: await bcrypt.hash(s.pin, 10) },
-    })
-    createdStaff++
-  }
-  if (createdStaff > 0) {
-    console.log(`Seeded ${createdStaff} staff accounts. Shared initial password: ${sharedPassword}`)
-    console.log('Change these passwords from /admin/staff before going live.')
-  }
+  // No staff accounts are seeded. Create the first admin with ADD-ADMIN.sql.
 
   if ((await prisma.diningTable.count()) === 0) {
     const zones = ['Main Hall', 'Main Hall', 'Main Hall', 'Main Hall', 'Family Cabin', 'Family Cabin', 'Rooftop', 'Rooftop']

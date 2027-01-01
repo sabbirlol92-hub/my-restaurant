@@ -3,9 +3,9 @@ import { PrismaClient } from '@prisma/client'
 // Seeds only an empty database, so redeploys never touch live data.
 async function main() {
   const prisma = new PrismaClient()
-  const staff = await prisma.staff.count()
+  const tables = await prisma.diningTable.count()
   await prisma.$disconnect()
-  if (staff === 0) await import('../prisma/seed')
+  if (tables === 0) await import('../prisma/seed')
 }
 
 main()

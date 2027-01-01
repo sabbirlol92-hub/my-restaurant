@@ -1,0 +1,8 @@
+1. Install Node.js (LTS) on the laptop. Unzip, open a terminal in this folder.
+2. Run: npx vercel login   then: npx vercel link
+3. Vercel website > your project > Storage > add Supabase (choose a NEW database) and connect it to the project.
+4. Settings > Environment Variables > add QR_SIGNING_SECRET (40+ random characters).
+5. Run: npx vercel --prod
+6. Supabase > SQL Editor: paste ADD-ADMIN.sql, change the email and password there, Run.
+7. Open https://YOUR-SITE/admin and log in. Add other staff from the Manage page.
+Keep this code private (no public GitHub repository).
