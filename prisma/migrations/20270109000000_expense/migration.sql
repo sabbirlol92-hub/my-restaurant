@@ -1,0 +1,3 @@
+CREATE TABLE "Expense" ("id" TEXT NOT NULL, "item" TEXT NOT NULL, "quantity" TEXT NOT NULL DEFAULT '', "amount" INTEGER NOT NULL, "createdBy" TEXT NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "Expense_pkey" PRIMARY KEY ("id"));
+CREATE INDEX "Expense_createdAt_idx" ON "Expense"("createdAt");
+ALTER TABLE "Expense" ENABLE ROW LEVEL SECURITY;

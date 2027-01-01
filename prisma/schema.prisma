@@ -460,3 +460,14 @@ model Shift {
   expectedCash Int?
   countedCash  Int?
 }
+
+model Expense {
+  id        String   @id @default(cuid())
+  item      String
+  quantity  String   @default("")
+  amount    Int
+  createdBy String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
