@@ -75,9 +75,10 @@ function Order() {
           ))}
         </section>
       ))}
-      <footer className="fixed inset-x-0 bottom-0 max-h-48 overflow-y-auto border-t bg-card p-3">
+      <footer className="fixed inset-x-0 bottom-0 max-h-[60vh] overflow-y-auto border-t bg-card p-3">
         {cart.map((l, n) => <div key={n} className="flex justify-between text-sm"><span>{pick(l.item.name, l.item.nameBn)} {money(l.price)}</span><button onClick={() => change(cart.filter((_, x) => x !== n))}>{pick('Remove', 'বাদ')}</button></div>)}
         <p role="status">{msg}</p>
+        <WalletPay billId={session.billId} />
         <div className="flex gap-2">
           <button disabled={busy || !cart.length} className="flex-1 rounded bg-brand p-3 text-brand-foreground disabled:opacity-50" onClick={() => run(async () => {
             await api('/api/orders', { body: { mode: 'DINE_IN', idempotencyKey: key, dineIn: table, lines: cart.map((l) => ({ kind: 'item', menuItemId: l.item.id, qty: 1, optionIds: l.optionIds })) } })
@@ -87,5 +88,37 @@ function Order() {
         </div>
       </footer>
     </main>
+  )
+}
+
+type Wallet = { method: string; number: string; label: string; qrUrl: string | null }
+
+function WalletPay({ billId }: { billId: string }) {
+  const { pick } = useLang()
+  const { data } = useSWR<{ wallets: Wallet[] }>('/api/settings', fetcher)
+  const [method, setMethod] = useState('')
+  const [msg, setMsg] = useState('')
+  const wallet = data?.wallets.find((w) => w.method === method)
+  if (!data?.wallets.length) return null
+  return (
+    <div className="my-2 text-sm">
+      <div className="flex gap-2">{data.wallets.map((w) => <button key={w.method} className="rounded border px-3 py-1" onClick={() => setMethod(method === w.method ? '' : w.method)}>{w.method}</button>)}</div>
+      {wallet && (
+        <form className="mt-2 flex flex-col gap-2" onSubmit={async (e) => {
+          e.preventDefault()
+          try {
+            await api(`/api/bills/${billId}/pay`, { body: { method, ...Object.fromEntries(new FormData(e.currentTarget)) } })
+            setMsg(pick('Submitted. Waiting for verification.', 'জমা হয়েছে। যাচাই করা হচ্ছে।'))
+          } catch (x) { setMsg((x as Error).message) }
+        }}>
+          <p>{wallet.label}: <b>{wallet.number}</b> <button type="button" className="underline" onClick={() => navigator.clipboard.writeText(wallet.number)}>{pick('Copy', 'কপি')}</button></p>
+          {wallet.qrUrl && <img src={wallet.qrUrl} alt="" className="w-32" />}
+          <input name="senderNumber" required placeholder={pick('Your wallet number', 'যে নম্বর থেকে পাঠিয়েছেন')} className="rounded border p-2" />
+          <input name="trxId" required placeholder="TrxID" className="rounded border p-2" />
+          <button className="rounded bg-brand p-2 text-brand-foreground">{pick('Submit payment', 'পেমেন্ট জমা দিন')}</button>
+        </form>
+      )}
+      <p role="status">{msg}</p>
+    </div>
   )
 }

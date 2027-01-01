@@ -12,6 +12,7 @@ export default function Admin() {
   return (
     <main className="mx-auto max-w-xl p-4">
       <h1 className="mb-4 text-2xl font-bold">Payments to verify</h1>
+      <p className="mb-4 flex gap-4 underline"><a href="/admin/manage">Manage</a><a href="/admin/tables">Table QR</a></p>
       {error && <p role="alert">{error.message} <a className="underline" href="/admin/login">Sign in</a></p>}
       {data?.length === 0 && <p>Nothing waiting.</p>}
       {data?.map((b) => (

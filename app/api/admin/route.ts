@@ -1,0 +1,59 @@
+import bcrypt from 'bcryptjs'
+import { z } from 'zod'
+import { prisma } from '@/lib/db'
+import { audit } from '@/lib/audit'
+import { HttpError, json, parseBody, route } from '@/lib/http'
+import { can, canManageRole } from '@/lib/rbac'
+import { requireStaff } from '@/lib/staff-auth'
+
+export const GET = route(async () => {
+  const me = await requireStaff('menu.manage', 'settings.manage', 'staff.manage')
+  return json({
+    staff: can(me.role, 'staff.manage') ? await prisma.staff.findMany({ orderBy: { createdAt: 'asc' }, select: { id: true, name: true, email: true, role: true, active: true } }) : [],
+    categories: await prisma.category.findMany({ orderBy: { sort: 'asc' }, include: { items: { orderBy: { sort: 'asc' } } } }),
+    settings: await prisma.settings.findUnique({ where: { id: 1 } }),
+  })
+})
+
+const name = z.string().trim().min(1).max(80)
+const price = z.number().int().min(0).max(10_000_000)
+const wallet = z.string().trim().regex(/^(01[3-9]\d{8,9})?$/, 'Enter a valid mobile wallet number')
+const schema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('staff'), id: z.string(), password: z.string().min(8).max(72).optional(), active: z.boolean().optional() }),
+  z.object({ action: z.literal('item'), id: z.string(), price: price.optional(), inStock: z.boolean().optional(), active: z.boolean().optional() }),
+  z.object({ action: z.literal('addItem'), categoryId: z.string(), name, nameBn: name, price }),
+  z.object({ action: z.literal('wallets'), bkashNumber: wallet, nagadNumber: wallet, rocketNumber: wallet }),
+])
+
+export const POST = route(async (req) => {
+  const b = await parseBody(req, schema)
+  const me = await requireStaff(b.action === 'staff' ? 'staff.manage' : b.action === 'wallets' ? 'settings.manage' : 'menu.manage')
+  await prisma.$transaction(async (tx) => {
+    let entityId = '1'
+    let details: Record<string, string | number | boolean> = {}
+    if (b.action === 'staff') {
+      const target = await tx.staff.findUniqueOrThrow({ where: { id: b.id } })
+      if (!canManageRole(me.role, target.role)) throw new HttpError(403, 'Only an owner can change an owner')
+      if (b.active === false && target.id === me.id) throw new HttpError(400, 'You cannot disable yourself')
+      await tx.staff.update({ where: { id: b.id }, data: { active: b.active, passwordHash: b.password ? await bcrypt.hash(b.password, 10) : undefined } })
+      await tx.staffSession.deleteMany({ where: { staffId: b.id } })
+      entityId = b.id
+      details = { passwordChanged: !!b.password, ...(b.active === undefined ? {} : { active: b.active }) }
+    } else if (b.action === 'item') {
+      const { action: _, id, ...data } = b
+      await tx.menuItem.update({ where: { id }, data })
+      entityId = id
+      details = data as Record<string, number | boolean>
+    } else if (b.action === 'addItem') {
+      const { action: _, ...data } = b
+      entityId = (await tx.menuItem.create({ data })).id
+      details = data
+    } else {
+      const { action: _, ...data } = b
+      await tx.settings.update({ where: { id: 1 }, data })
+      details = data
+    }
+    await audit(tx, { staffId: me.id, action: `ADMIN_${b.action.toUpperCase()}`, entity: b.action, entityId, details })
+  })
+  return json({ ok: true })
+})
