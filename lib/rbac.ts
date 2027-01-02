@@ -74,6 +74,7 @@ export const PAGE_PERMISSIONS: Record<string, Permission[]> = {
   '/admin/manage': ['settings.manage'],
   '/admin/settings': ['settings.manage'],
   '/admin/storage': ['settings.manage'],
+  '/admin/theme': ['settings.manage'],
   '/admin/reports': ['reports.view'],
   '/admin/expenses': ['reports.view'],
 }

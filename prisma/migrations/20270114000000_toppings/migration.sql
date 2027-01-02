@@ -1,0 +1,1 @@
+ALTER TABLE "MenuItem" ADD COLUMN "toppingImages" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];

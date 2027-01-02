@@ -211,6 +211,7 @@ model Category {
 
 model MenuItem {
   dailyStock     Int             @default(0)
+  toppingImages  String[]        @default([])
   id             String          @id @default(cuid())
   categoryId     String
   category       Category        @relation(fields: [categoryId], references: [id], onDelete: Cascade)
