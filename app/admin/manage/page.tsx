@@ -20,16 +20,16 @@ export default function Manage() {
   if (!data) return <p className="p-4">Loading…</p>
   return (
     <main className="mx-auto max-w-xl p-4">
-      <h1 className="text-2xl font-bold">Payment numbers</h1>
+      <h1 className="text-2xl font-bold">Payment methods</h1>
       <h2 className="mb-2 mt-6 font-bold">Payment options</h2>
       {['cash', 'bkash', 'nagad', 'rocket'].map((p) => { const k = `${p}Enabled`; const on = !!(data.settings as unknown as Record<string, boolean>)[k]; return (
         <div key={p} className="flex items-center justify-between border-b py-2 capitalize">{p}
           <button aria-pressed={on} className={`min-w-14 rounded-full px-3 py-1 text-sm font-bold text-white ${on ? 'bg-green-700' : 'bg-red-700'}`} onClick={() => void save({ action: 'wallets', [k]: !on })}>{on ? 'On' : 'Off'}</button>
         </div>) })}
-      <h2 className="mb-2 mt-6 font-bold">Wallet numbers</h2>
+      <h2 className="mb-2 mt-6 font-bold">bKash, Nagad and Rocket accounts</h2>
       <form className="flex flex-col gap-2" onSubmit={async (e) => { if (await save({ action: 'wallets', ...values(e) })) alert('Saved') }}>
         {(['bkashNumber', 'nagadNumber', 'rocketNumber'] as const).map((k) => <label key={k} className="flex flex-col">{k.replace('Number', '')}<input name={k} defaultValue={data.settings[k]} className={input} /></label>)}
-        <button className={button}>Save numbers</button>
+        <button className={button}>Save payment details</button>
       </form>
     </main>
   )

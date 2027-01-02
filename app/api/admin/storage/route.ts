@@ -46,6 +46,7 @@ export const POST = route(async (req) => {
     if (!base || !key) throw new HttpError(503, 'Storage is not configured')
     const res = await fetch(`${base}/storage/v1/object/assets/${name}`, { method: 'DELETE', headers: { apikey: key, ...(key.startsWith('sb_') ? {} : { Authorization: `Bearer ${key}` }) } })
     if (!res.ok) throw new HttpError(502, 'Delete failed')
+    await prisma.$executeRaw`update "MenuItem" set "toppingImages" = array(select u from unnest("toppingImages") u where u not like ${'%/assets/' + name})`
     await prisma.category.updateMany({ where: { imageUrl: { endsWith: `/assets/${name}` } }, data: { imageUrl: null } })
     await prisma.menuItem.updateMany({ where: { imageUrl: { endsWith: `/assets/${name}` } }, data: { imageUrl: null } })
   } else throw new HttpError(400, 'Unknown action')

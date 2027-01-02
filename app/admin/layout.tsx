@@ -1,13 +1,18 @@
 'use client'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { can, canOpen, homeFor } from '@/lib/rbac'
 import { useRole } from '@/lib/use-role'
 import { OfflineSync } from '@/components/offline-sync'
 import { api } from '@/lib/api-client'
 
-const links = [['/admin/cashier', 'Cashier'], ['/admin/takeaway', 'Takeaway'], ['/admin/waiter', 'Waiter'], ['/admin/history', 'History'], ['/admin/dayend', 'Day End'], ['/admin/insights', 'Ratings & Time'], ['/admin/stock', 'Stock'], ['/admin/orders', 'Orders'], ['/admin', 'Payments'], ['/admin/reports', 'Sales Report'], ['/admin/expenses', 'Expenses'], ['/admin/floor', 'Floor & Tables'], ['/admin/online', 'Online Orders'], ['/kitchen', 'Kitchen'], ['/admin/tables', 'Table QR'], ['/admin/menu', 'Menu'], ['/admin/staff', 'Staff'], ['/admin/manage', 'Numbers'], ['/admin/settings', 'Settings'], ['/admin/storage', 'Storage']]
+const groups: [string, string[][]][] = [
+  ['🧾 Orders & Sales', [['/admin/cashier', 'Cashier'], ['/admin/takeaway', 'Takeaway'], ['/admin/waiter', 'Waiter'], ['/admin/orders', 'Orders'], ['/admin/online', 'Online Orders'], ['/kitchen', 'Kitchen']]],
+  ['🍽️ Tables & Menu', [['/admin/floor', 'Floor & Tables'], ['/admin/tables', 'Table QR'], ['/admin/menu', 'Menu'], ['/admin/stock', 'Stock']]],
+  ['📊 Accounts & Reports', [['/admin', 'Payments'], ['/admin/reports', 'Sales Report'], ['/admin/expenses', 'Expenses'], ['/admin/dayend', 'Day End'], ['/admin/history', 'History'], ['/admin/insights', 'Ratings & Time']]],
+  ['⚙️ Settings', [['/admin/staff', 'Staff'], ['/admin/manage', 'Payment Methods'], ['/admin/theme', 'Theme & Colour'], ['/admin/settings', 'Settings'], ['/admin/storage', 'Storage']]],
+]
 
 const css = `
 .sk{--brand:#9e3b20;--brand-foreground:#fff;--background:#fbf3ea;--card:#fff;--border:#f1dfcc;--foreground:#3a1c12;--muted-foreground:#8a6a58;min-height:100vh;background:#fbf3ea;color:#3a1c12}
@@ -15,7 +20,10 @@ const css = `
 .sk header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:8px;background:repeating-linear-gradient(90deg,#eaa33a 0 16px,#2f6b57 16px 32px,#9e3b20 32px 48px)}
 .sk header nav{display:flex;flex-wrap:wrap;gap:.25rem;flex:1}
 .sk header a,.sk header button,.sk header span{border-radius:.5rem;padding:.4rem .8rem;font-weight:600;font-size:.95rem}
-.sk header a[aria-current]{background:#fbf3ea;color:#9e3b20}
+.sk-menu{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:.6rem;padding:.9rem;background:#f3e3d0}
+.sk-menu a{background:#fff;border:1px solid #e5d3c1;border-radius:.9rem;padding:1rem .5rem;text-align:center;font-weight:700}
+.sk-menu a[aria-current]{background:#9e3b20;color:#fff}
+.sk header button[aria-current],.sk header button[aria-expanded="true"],.sk header a[aria-current]{background:#fbf3ea;color:#9e3b20}
 .sk header span{background:#ffffff26;border-radius:99px}
 .sk main{max-width:52rem;margin:0 auto;padding:1.25rem}
 .sk main.wide{max-width:90rem}
@@ -28,7 +36,7 @@ const css = `
 @media (max-width:1024px){
 .sk header{padding:.4rem .6rem .7rem;gap:.25rem}
 .sk header>b{flex:1;font-size:1rem;margin:0}
-.sk header nav{order:9;flex:0 0 100%;min-width:0;flex-wrap:nowrap;overflow-x:auto}
+.sk header nav{order:9;flex:0 0 100%;min-width:0;display:grid;grid-template-columns:1fr 1fr}
 .sk header a,.sk header button,.sk header span{white-space:nowrap;padding:.35rem .6rem;font-size:.85rem}
 .sk main{padding:.75rem}
 }
@@ -41,6 +49,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const router = useRouter()
   const { role, error } = useRole()
   const login = path === '/admin/login'
+  const [open, setOpen] = useState('')
+  useEffect(() => setOpen(''), [path])
   const allowed = !!role && canOpen(role, path)
   useEffect(() => {
     document.querySelector('.sk nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
@@ -54,11 +64,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <style>{css}</style>
       <header>
         <b className="mr-3 text-xl">Shorshe Kitchen</b>
-        <nav>{links.filter(([href]) => role && canOpen(role, href)).map(([href, label]) => <Link key={href} href={href} aria-current={path === href ? 'page' : undefined}>{label}</Link>)}</nav>
+        <nav>{groups.map(([title, items]) => role && items.some(([h]) => canOpen(role, h)) && (
+          <button key={title} type="button" aria-expanded={open === title} aria-current={items.some(([h]) => h === path) ? 'page' : undefined} onClick={() => setOpen(open === title ? '' : title)}>{title}</button>
+        ))}</nav>
         {role && <span className="capitalize">👤 {role.toLowerCase()}</span>}
         {role && can(role, 'settings.manage') && <a href="/">View site</a>}
         <button onClick={() => api('/api/auth/logout', { body: {} }).then(() => window.caches?.delete('rq-v1')).finally(() => { location.href = '/admin/login' })}>Sign out</button>
       </header>
+      {role && groups.filter(([title]) => title === open).map(([title, items]) => (
+        <div key={title} className="sk-menu">{items.filter(([h]) => canOpen(role, h)).map(([href, label]) => <Link key={href} href={href} onClick={() => setOpen('')} aria-current={path === href ? 'page' : undefined}>{label}</Link>)}</div>
+      ))}
       <OfflineSync />
       {allowed ? children : <p className="p-4">{error ? <>{error.message} <a className="underline" href="/admin/login">Sign in</a></> : 'Loading…'}</p>}
     </div>

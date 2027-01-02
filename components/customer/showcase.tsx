@@ -1,11 +1,13 @@
 'use client'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
 import { fetcher } from '@/lib/api-client'
+import { themeStyle } from '@/lib/theme-style'
+import type { Theme } from '@/lib/settings'
 import { useLang } from '@/components/customer/lang-provider'
 
-type Dish = { id: string; name: string; nameBn: string; description?: string; price: number; imageUrl: string | null }
-type Brand = { restaurantName?: string; restaurantNameBn?: string; tagline?: string; taglineBn?: string }
+type Dish = { id: string; name: string; nameBn: string; description?: string; price: number; imageUrl: string | null; toppingImages?: string[] }
+type Brand = { restaurantName?: string; restaurantNameBn?: string; tagline?: string; taglineBn?: string; theme?: Theme & { custom?: boolean } }
 
 // [background, deep shade, accent]
 const themes = [['#0f6b5c', '#06342d', '#ffd166'], ['#b8332a', '#5a120e', '#ffe08a'], ['#e9a319', '#8a5200', '#3a1c00'], ['#6d2e77', '#31113a', '#ffc2e2'], ['#2d4a9e', '#111f4d', '#9ef0ff']]
@@ -15,18 +17,28 @@ const bits: [RegExp, string[]][] = [
   [/chicken|roast|bhuna|beef|platter/i, ['🍗', '🌶️', '🧄', '🧅']],
   [/firni|borhani|drink|sweet/i, ['🥛', '🌿', '🥜', '🍯']],
 ]
-const spots = ['left-[3%] top-[22%]', 'right-[4%] top-[18%]', 'left-[6%] bottom-[24%]', 'right-[5%] bottom-[28%]']
+const spots = ['left-0 top-[12%] text-5xl', 'right-0 top-[6%] text-4xl', 'left-[4%] bottom-[10%] text-4xl', 'right-[2%] bottom-[16%] text-6xl', 'left-[42%] top-0 text-2xl blur-[1px]', 'left-[30%] bottom-0 text-3xl blur-[1px]']
+// Each demo burger has its own colour; other dishes take turns.
+const burgers: Record<string, string[]> = { green: ['#3f8f29', '#123d0c', '#e4ff8a'], smoke: ['#c75a12', '#4d1c03', '#ffd27a'], chili: ['#c9142f', '#52030f', '#ffd0d6'], cheese: ['#e09b00', '#6b3d00', '#fff1b8'], berry: ['#74238a', '#2a0836', '#f3b8ff'], night: ['#3b3733', '#0d0c0b', '#f2dfae'] }
+const themeOf = (d: { imageUrl: string | null }, n: number) => burgers[d.imageUrl?.match(/burger-(\w+)\.svg/)?.[1] ?? ''] ?? themes[n % themes.length]
 const css = `
 @keyframes sc-float{50%{transform:translateY(-16px) rotate(18deg)}}
 @keyframes sc-in{from{opacity:0;transform:rotate(-120deg) scale(.4)}}
 @keyframes sc-up{from{opacity:0;transform:translateY(22px)}}
 @keyframes sc-run{to{transform:translateX(-50%)}}
 .sc-track::-webkit-scrollbar{display:none}
+body{overflow-x:clip}
+.sc-card{transition:transform .3s}
+.sc-card:hover{transform:perspective(700px) rotateX(6deg) translateY(-8px) scale(1.03)}
 @media (prefers-reduced-motion:no-preference){
 .sc-bit{animation:sc-float 4s ease-in-out infinite}
 .sc-on .sc-dish{animation:sc-in .8s cubic-bezier(.2,1.3,.4,1)}
 .sc-on .sc-text{animation:sc-up .6s ease-out both}
-.sc-run{animation:sc-run 18s linear infinite}}`
+.sc-run{animation:sc-run 24s linear infinite}
+.sc-hover{animation:sc-bob 5s ease-in-out infinite}
+.sc-ring{animation:sc-spin 30s linear infinite}}
+@keyframes sc-bob{50%{transform:translateY(-14px) rotate(-2deg)}}
+@keyframes sc-spin{to{transform:rotate(360deg)}}`
 
 // Shown only while the menu has no photos, so the design can be previewed.
 const demo: Dish[] = [
@@ -46,56 +58,100 @@ export function Showcase<T extends Dish>({ dishes, count, onAdd }: { dishes: T[]
   const list: Dish[] = isDemo ? demo : dishes
   const name = pick(brand?.restaurantName ?? '', brand?.restaurantNameBn ?? '')
   const line = pick(brand?.tagline ?? '', brand?.taglineBn ?? '')
-  const theme = themes[active % themes.length]
+  const custom = brand?.theme?.custom ? brand.theme : undefined
+  // Colours chosen in Admin > Theme apply to the whole customer page.
+  useEffect(() => {
+    if (!custom) return
+    const root = document.documentElement.style
+    const vars = Object.entries(themeStyle(custom)).filter(([k]) => k.startsWith('--'))
+    vars.forEach(([k, v]) => root.setProperty(k, String(v)))
+    return () => vars.forEach(([k]) => root.removeProperty(k))
+  }, [custom])
+  const theme = themeOf(list[Math.min(active, list.length - 1)], active)
   const add = (d: Dish) => { if (!isDemo) onAdd(d as T) }
   const go = (n: number) => track.current?.scrollTo({ left: ((n + list.length) % list.length) * track.current.clientWidth, behavior: 'smooth' })
   const label = (d: Dish) => isDemo ? pick('Demo', 'ডেমো') : `+ ${pick('Add', 'যোগ করুন')}${count(d.id) ? ` (${count(d.id)})` : ''}`
 
+  const dish = list[Math.min(active, list.length - 1)]
+  const toppings = (d: Dish) => (/burger/i.test(d.name) ? ['🍅', '🧀', '🥬', '🧅', '🌶️', '🥒'] : bits.find(([r]) => r.test(d.name))?.[1] ?? ['🌶️', '🌿', '🍋', '🧅'])
+  // Uploaded ingredient pictures replace the emoji. Fewer than six are repeated around the dish.
+  const bitsFor = (d: Dish) => {
+    const pics = d.toppingImages ?? []
+    if (!pics.length) return toppings(d).map((b) => <>{b}</>)
+    return spots.map((_, k) => <img src={pics[k % pics.length]} alt="" loading="lazy" className="size-[1.9em] object-contain" />)
+  }
+  const tilt = (e: React.PointerEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    e.currentTarget.style.setProperty('--ry', `${((e.clientX - r.left) / r.width - 0.5) * 24}deg`)
+    e.currentTarget.style.setProperty('--rx', `${(0.5 - (e.clientY - r.top) / r.height) * 16}deg`)
+  }
+
   return (
-    <div className="-mx-4 mt-3">
+    <div className="mt-3" style={{ width: '100vw', marginLeft: 'calc(50% - 50vw)' }}>
       <style>{css}</style>
-      <section aria-label="Featured dishes" className="relative overflow-hidden pb-4 text-white transition-colors duration-700" style={{ backgroundColor: theme[0], backgroundImage: `radial-gradient(circle at 50% 48%, rgba(255,255,255,.28), transparent 45%), linear-gradient(transparent 60%, ${theme[1]})` }}>
-        <p className="px-5 pt-4 text-xl font-black">{name}</p>
-        {line && <p className="px-5 text-xs opacity-80">{line}</p>}
+      <section aria-label="Featured dishes" onPointerMove={tilt} className="relative overflow-hidden text-white transition-colors duration-700" style={{ backgroundColor: theme[0], backgroundImage: `radial-gradient(circle at 60% 45%, rgba(255,255,255,.3), transparent 50%), linear-gradient(transparent 55%, ${theme[1]})` }}>
+        <div className="flex items-center justify-between px-5 pt-4 md:px-16">
+          <p className="text-xl font-black md:text-3xl">{name}</p>
+          <p className="text-sm opacity-80">{line}</p>
+        </div>
         <div ref={track} className="sc-track flex snap-x snap-mandatory overflow-x-auto" style={{ scrollbarWidth: 'none' }} onScroll={(e) => setActive(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
           {list.map((d, n) => (
-            <article key={d.id} className={`relative w-full shrink-0 snap-center px-5 py-4 text-center ${n === active ? 'sc-on' : ''}`}>
-              <h2 className="sc-text text-4xl font-black leading-tight drop-shadow-lg">{pick(d.name, d.nameBn)}</h2>
-              <p className="sc-text mx-auto line-clamp-2 min-h-10 max-w-xs text-sm opacity-85">{d.description}</p>
-              <div className="sc-dish mx-auto my-5 size-64 rounded-full border-4 border-white/40 p-2 shadow-2xl">
-                <img src={d.imageUrl!} alt={d.name} loading={n < 2 ? 'eager' : 'lazy'} className="size-full rounded-full object-cover" />
+            <article key={d.id} className={`relative w-full shrink-0 snap-center overflow-hidden ${n === active ? 'sc-on' : ''}`}>
+              <p aria-hidden className="pointer-events-none absolute inset-x-0 top-6 select-none whitespace-nowrap text-center text-[22vw] font-black uppercase leading-none opacity-10">{pick(d.name, d.nameBn).split(' ')[0]}</p>
+              <div className="relative mx-auto grid max-w-7xl items-center gap-2 px-6 py-6 text-center md:min-h-[34rem] md:grid-cols-2 md:px-16 md:text-left">
+                <div className="order-2 md:order-1">
+                  <h2 className="sc-text text-4xl font-black leading-none drop-shadow-lg md:text-7xl">{pick(d.name, d.nameBn)}</h2>
+                  <p className="sc-text mt-3 text-sm opacity-90 md:text-xl">{d.description}</p>
+                  <button type="button" onClick={() => add(d)} className="sc-text mt-5 inline-flex items-center gap-4 rounded-full bg-white py-2 pl-6 pr-2 text-xl font-black text-black shadow-2xl active:scale-95">
+                    {money(d.price)}<span className="rounded-full px-6 py-3 text-sm text-white" style={{ background: theme[1] }}>{label(d)}</span>
+                  </button>
+                </div>
+                <div className="relative order-1 mx-auto aspect-square w-full max-w-xs md:order-2 md:max-w-lg" style={{ perspective: 900 }}>
+                  <div className="sc-ring absolute inset-4 rounded-full border-2 border-dashed border-white/40" />
+                  <div className="size-full transition-transform duration-200" style={{ transform: 'rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg))' }}>
+                    <div className="sc-dish size-full">
+                      <img src={d.imageUrl!} alt={d.name} loading={n < 2 ? 'eager' : 'lazy'} className={`sc-hover size-full drop-shadow-2xl ${d.imageUrl!.endsWith('.svg') ? 'object-contain' : 'rounded-full object-cover p-8'}`} />
+                    </div>
+                  </div>
+                  {bitsFor(d).map((b, k) => (
+                    <span key={k} aria-hidden className={`sc-bit pointer-events-none absolute drop-shadow-2xl ${spots[k]}`} style={{ animationDelay: `${-k * 0.7}s` }}>{b}</span>
+                  ))}
+                </div>
               </div>
-              {(bits.find(([r]) => r.test(d.name))?.[1] ?? ['🌶️', '🌿', '🍋', '🧅']).map((b, k) => (
-                <span key={k} aria-hidden className={`sc-bit pointer-events-none absolute text-4xl drop-shadow-xl ${spots[k]}`} style={{ animationDelay: `${-k}s` }}>{b}</span>
-              ))}
-              <button type="button" onClick={() => add(d)} className="sc-text inline-flex items-center gap-4 rounded-full bg-white py-2 pl-5 pr-2 text-lg font-black text-black shadow-xl active:scale-95">
-                {money(d.price)}<span className="rounded-full px-5 py-2 text-sm text-white" style={{ background: theme[1] }}>{label(d)}</span>
-              </button>
             </article>
           ))}
         </div>
-        <div className="flex items-center justify-center gap-2">
-          <button type="button" aria-label="Previous dish" onClick={() => go(active - 1)} className="size-9 rounded-full bg-white/20 text-xl">‹</button>
-          {list.map((d, n) => <button type="button" key={d.id} aria-label={d.name} onClick={() => go(n)} className="h-2 rounded-full transition-all" style={{ width: n === active ? 24 : 8, background: n === active ? theme[2] : 'rgba(255,255,255,.5)' }} />)}
-          <button type="button" aria-label="Next dish" onClick={() => go(active + 1)} className="size-9 rounded-full bg-white/20 text-xl">›</button>
+        <div className="flex items-center justify-center gap-3 pb-5">
+          <button type="button" aria-label="Previous dish" onClick={() => go(active - 1)} className="size-11 shrink-0 rounded-full bg-white/20 text-2xl">‹</button>
+          <div className="flex gap-2 overflow-x-auto p-1">
+            {list.map((d, n) => <button type="button" key={d.id} aria-label={d.name} onClick={() => go(n)} className="size-12 shrink-0 rounded-full bg-white/20 p-1 transition-transform md:size-16" style={{ outline: n === active ? '3px solid #fff' : 'none', transform: n === active ? 'scale(1.1)' : 'none' }}><img src={d.imageUrl!} alt="" className="size-full rounded-full object-contain" /></button>)}
+          </div>
+          <button type="button" aria-label="Next dish" onClick={() => go(active + 1)} className="size-11 shrink-0 rounded-full bg-white/20 text-2xl">›</button>
         </div>
       </section>
 
-      <div aria-hidden className="overflow-hidden whitespace-nowrap py-3 text-2xl font-black transition-colors duration-700" style={{ background: theme[1], color: theme[2] }}>
+      <div aria-hidden className="overflow-hidden whitespace-nowrap py-4 text-3xl font-black uppercase" style={{ background: theme[1], color: theme[2] }}>
         <div className="sc-run inline-block">{[0, 1].map((k) => <span key={k}>{list.map((d) => `${pick(d.name, d.nameBn)}  ✦  `).join('')}</span>)}</div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 px-4 py-4">
-        {list.map((d, n) => {
-          const t = themes[n % themes.length]
-          return (
-            <button type="button" key={d.id} onClick={() => add(d)} className="rounded-3xl p-3 text-left text-white shadow-lg transition-transform active:scale-95" style={{ background: `linear-gradient(160deg, ${t[0]}, ${t[1]})` }}>
-              <img src={d.imageUrl!} alt="" loading="lazy" className="mx-auto aspect-square w-4/5 rounded-full object-cover shadow-xl" />
-              <span className="mt-2 block font-black leading-tight">{pick(d.name, d.nameBn)}</span>
-              <span className="mt-1 flex justify-between text-sm"><b>{money(d.price)}</b><span style={{ color: t[2] }}>{label(d)}</span></span>
-            </button>
-          )
-        })}
+      <div className="mx-auto max-w-7xl px-4 py-8 md:px-16">
+        <h2 className="mb-4 text-4xl font-black uppercase md:text-6xl">Our menu</h2>
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+          {list.map((d, n) => {
+            const t = themeOf(d, n)
+            return (
+              <button type="button" key={d.id} onClick={() => add(d)} className="sc-card rounded-3xl p-4 text-left text-white shadow-xl" style={{ background: `linear-gradient(160deg, ${t[0]}, ${t[1]})` }}>
+                <img src={d.imageUrl!} alt="" loading="lazy" className="mx-auto aspect-square w-4/5 object-contain drop-shadow-2xl" />
+                <span className="mt-2 block text-lg font-black leading-tight md:text-2xl">{pick(d.name, d.nameBn)}</span>
+                <span className="mt-2 flex flex-wrap justify-between gap-1"><b>{money(d.price)}</b><span style={{ color: t[2] }}>{label(d)}</span></span>
+              </button>
+            )
+          })}
+        </div>
+        <h2 className="mb-4 mt-10 text-3xl font-black uppercase md:text-5xl">What goes inside</h2>
+        <div className="grid grid-cols-3 gap-3 md:grid-cols-6">
+          {(dish.toppingImages?.length ? dish.toppingImages.map((src) => <img src={src} alt="" className="mx-auto size-20 object-contain drop-shadow-xl" />) : toppings(dish).map((b) => <>{b}</>)).map((b, k) => <div key={k} className="sc-card rounded-2xl py-6 text-center text-5xl shadow-lg" style={{ background: themes[k % themes.length][0] }}>{b}</div>)}
+        </div>
       </div>
     </div>
   )

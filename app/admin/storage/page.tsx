@@ -1,5 +1,6 @@
 'use client'
 import useSWR from 'swr'
+import { Cleanup } from './cleanup'
 import { fetcher } from '@/lib/api-client'
 
 type Data = { options: { id: string; name: string; layerImageUrl: string | null }[]; dbBytes: number; files: { name: string; size: number; url: string }[]; items: { id: string; name: string; imageUrl: string | null }[] }
@@ -23,6 +24,8 @@ export default function Storage() {
       <p className="underline"><a href="/admin">Back to admin</a></p>
       <p className="mt-4">Database: {mb(data.dbBytes)} / 500 MB<progress className="block w-full" max={500 * 1048576} value={data.dbBytes} /></p>
       <p className="mt-2">Images and files: {mb(used)} / 1024 MB<progress className="block w-full" max={1024 * 1048576} value={used} /></p>
+      <p className="mt-1 text-sm">Free: database {mb(Math.max(0, 500 * 1048576 - data.dbBytes))} MB, files {mb(Math.max(0, 1024 * 1048576 - used))} MB</p>
+      <Cleanup onDone={() => void mutate()} />
       <h2 className="mt-6 font-bold">Menu items</h2>
       {data.items.map((i) => (
         <div key={i.id} className="flex flex-wrap items-center gap-2 border-b py-2">
