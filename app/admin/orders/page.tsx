@@ -7,6 +7,7 @@ import { formatBDT } from '@/lib/money'
 import { can } from '@/lib/rbac'
 import { useRole } from '@/lib/use-role'
 import { printReceipt } from '@/lib/print-receipt'
+import { printKot } from '@/lib/print-kot'
 import { useChime, useRealtime } from '@/lib/realtime-client'
 
 const tabs = ['All', 'New', 'Preparing', 'Ready', 'Served', 'Unpaid', 'Platform', 'Messages', 'Open bills', 'Front desk']
@@ -85,8 +86,8 @@ export default function Board() {
             <div className="mt-2 flex flex-wrap gap-2">
               {next[o.status] && (o.status !== 'READY' || o.mode === 'DINE_IN') && <button className={btn} onClick={() => void send({ action: 'status', id: o.id, status: next[o.status][0] })}>{next[o.status][1]}</button>}
               {o.status === 'PLACED' && <button className={`${btn} text-red-700`} onClick={() => { if (confirm('Decline this order?')) void send({ action: 'status', id: o.id, status: 'REJECTED' }) }}>Decline</button>}
-              {match.Unpaid(o) && <button className={`${btn} text-green-700`} onClick={() => { if (confirm(`Received ${formatBDT(o.bill.total)}?`)) void send({ action: 'paid', id: o.bill.id }) }}>Paid</button>}
-              <button className={btn} onClick={() => { const w = window.open('', '', 'width=320'); if (!w) return; w.document.body.innerText = `KOT #${o.orderNumber} ${o.tableNumber ? `Table ${o.tableNumber}` : o.mode}\n\n${o.items.map((i: any) => `${i.qty}x ${i.name} ${(i.modifiers ?? []).map((m: any) => m.name).join(', ')}`).join('\n')}${o.note ? `\n\nNote: ${o.note}` : ''}`; w.print() }}>KOT</button>
+              {match.Unpaid(o) && <button className={`${btn} text-green-700`} onClick={() => { const method = o.bill.paymentMethod ?? 'CASH'; if (confirm(`Received ${formatBDT(o.bill.total)} by ${method}?`)) void send({ action: 'paid', id: o.bill.id, method, expected: o.bill.total }) }}>Paid</button>}
+              <button className={btn} onClick={() => printKot(o.tableNumber ? `Table ${o.tableNumber} · #${o.orderNumber}` : `${o.mode} · #${o.orderNumber}`, o.items.map((i: any) => ({ qty: i.qty, label: [i.name, ...(i.modifiers ?? []).map((m: any) => m.name), i.notes].filter(Boolean).join(', ') })), o.note ?? '')}>KOT</button>
             </div>
           </div>
         )
@@ -115,7 +116,7 @@ function OpenBill({ bill, restaurant, send }: { bill: any; restaurant: any; send
       {bill.trxId && <p className="text-sm">{bill.paymentMethod} TrxID {bill.trxId} from {bill.senderNumber}. Check it in your wallet app first.</p>}
       <div className="mt-2 flex flex-wrap gap-2">
         <select value={method} onChange={(e) => setMethod(e.target.value)} aria-label="Payment method">{['CASH', 'BKASH', 'NAGAD', 'ROCKET'].map((m) => <option key={m}>{m}</option>)}</select>
-        <button className={`${btn} text-green-700`} onClick={() => { if (confirm(`Received ${formatBDT(bill.total)} by ${method}?`)) void send({ action: 'paid', id: bill.id, method }) }}>Checkout / Done</button>
+        <button className={`${btn} text-green-700`} onClick={() => { if (confirm(`Received ${formatBDT(bill.total)} by ${method}?`)) void send({ action: 'paid', id: bill.id, method, expected: bill.total }) }}>Checkout / Done</button>
         <button className={btn} onClick={() => printReceipt(bill, restaurant)}>Print bill</button>
       </div>
     </div>

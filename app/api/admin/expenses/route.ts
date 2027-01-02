@@ -9,7 +9,7 @@ export const GET = route(async () => {
   await requireStaff('reports.view')
   const month = new Date(Date.now() + 6 * 3600_000).toISOString().slice(0, 7)
   const start = new Date(`${month}-01T00:00:00+06:00`)
-  const list = await prisma.expense.findMany({ where: { createdAt: { gte: start } }, orderBy: { createdAt: 'desc' } })
+  const list = await prisma.expense.findMany({ where: { createdAt: { gte: start }, refund: false }, orderBy: { createdAt: 'desc' } })
   return json({ list, ...(await profit(start, new Date(Date.now() + 60_000))) })
 })
 

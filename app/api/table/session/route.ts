@@ -13,7 +13,7 @@ const schema = z.object({ tableId: z.string().min(1).max(40), token: z.string().
 /** Claims a table (first scanner) or reports the caller's standing in the live session. */
 export const POST = route(async (req) => {
   const { tableId, token } = await parseBody(req, schema)
-  await rateLimit(`table-session:${clientIp(req)}`, 30, 60)
+  await rateLimit(`table-session:${clientIp(req)}`, 300, 60)
   const table = await getVerifiedTable(tableId, token)
   const device = await getDeviceHash()
 

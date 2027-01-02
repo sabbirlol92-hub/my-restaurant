@@ -4,6 +4,7 @@ import type { MenuChoice } from '@/components/admin-order-form'
 import { api } from '@/lib/api-client'
 import { estimateTotal, formatBDT } from '@/lib/money'
 import { CashBox } from '@/components/cash-box'
+import { queueOrder } from '@/components/offline-sync'
 import { printKot } from '@/lib/print-kot'
 import { printReceipt } from '@/lib/print-receipt'
 
@@ -17,17 +18,17 @@ const isMain = (i: Item) => !i.combo && !isDrink(i) && !isFries(i) && /burger|ch
 const quick = (i: Item) => i.modifierGroups.every((g) => g.minSelect === 0)
 
 /** Cashier order screen: photo menu, add-ons per item, then table or takeaway. */
-export function PosMenu({ embedded, popular = [], items, combos, tables, tableId, restaurant, onDone, onClose }: {
-  embedded?: boolean; popular?: string[]; items: Item[]; combos: any[]; tables: { id: string; number: number; zone: string }[]; tableId: string
+export function PosMenu({ waiter, embedded, popular = [], items, combos, tables, tableId, restaurant, onDone, onClose }: {
+  waiter?: boolean; embedded?: boolean; popular?: string[]; items: Item[]; combos: any[]; tables: { id: string; number: number; zone: string }[]; tableId: string
   restaurant: any; onDone: () => void; onClose: () => void
 }) {
   const [cat, setCat] = useState('')
-  const [done, setDone] = useState<{ where: string; bill?: any; change?: number }>()
+  const [done, setDone] = useState<{ where: string; bill?: any; change?: number; offline?: boolean }>()
   const [item, setItem] = useState<Item>()
   const [picked, setPicked] = useState<string[]>([])
   const [qty, setQty] = useState(1)
   const [lines, setLines] = useState<Line[]>([])
-  const [dest, setDest] = useState(tableId || 'takeaway')
+  const [dest, setDest] = useState(tableId || (waiter ? '' : 'takeaway'))
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
   const [method, setMethod] = useState('CASH')
@@ -79,22 +80,30 @@ export function PosMenu({ embedded, popular = [], items, combos, tables, tableId
 
   async function submit(paid: boolean) {
     setBusy(true); setError('')
-    const common = { note, ...(paid && method !== 'CASH' && trx ? { trxId: trx } : {}), lines: lines.map(({ combo, itemId, optionIds, qty }) => combo
+    const common = { key: crypto.randomUUID(), note, ...(paid && method !== 'CASH' && trx ? { trxId: trx } : {}), lines: lines.map(({ combo, itemId, optionIds, qty }) => combo
       ? { comboId: itemId, qty, selections: Object.fromEntries(combo.modifierGroups.map((g) => [g.id, g.options.filter((o) => optionIds.includes(o.id)).map((o) => o.id)])) }
       : { itemId, optionIds, qty }) }
+    const body = dest === 'takeaway' ? { action: 'takeaway', name, method, paid, ...(paid ? { expected: due } : {}), ...common } : { action: 'tableOrder', tableId: dest, paid, method, ...(paid ? { expected: due } : {}), ...common }
     try {
-      const res: any = await api('/api/staff/board', { body: dest === 'takeaway' ? { action: 'takeaway', name, method, paid, ...(paid ? { expected: due } : {}), ...common } : { action: 'tableOrder', tableId: dest, paid, method, ...(paid ? { expected: due } : {}), ...common } })
+      const res: any = await api('/api/staff/board', { body })
       save('pos-last', [lines])
       // Two print windows need pop-ups to be allowed for this site.
       if (auto) { const where = table ? `${table.zone} · ${table.number}` : `Takeaway ${name}`; printKot(where, lines, note); if (res?.bill) printReceipt(res.bill, restaurant, paid ? method : undefined) }
       setDone({ where: table ? `${table.zone} · ${table.number}` : `Takeaway ${name}`, bill: res?.bill, change: paid && method === 'CASH' && given !== '' ? Math.round(Number(given) * 100) - due : undefined })
       onDone()
-    } catch (e) { setError((e as Error).message); setBusy(false) }
+    } catch (e) {
+      // fetch throws TypeError only when the server could not be reached.
+      if (!(e instanceof TypeError)) { setError((e as Error).message); setBusy(false); return }
+      const where = table ? `${table.zone} · ${table.number}` : `Takeaway ${name}`
+      try { queueOrder({ body, where, total: due }) } catch { setError('Could not save offline. Write this order down.'); setBusy(false); return }
+      if (auto) printKot(where, lines, note)
+      setDone({ where, offline: true, change: paid && method === 'CASH' && given !== '' ? Math.round(Number(given) * 100) - due : undefined })
+    }
   }
 
   if (done) return (
     <div role="dialog" aria-modal="true" aria-label="Order sent" className="fixed inset-0 z-40 flex flex-col items-center justify-center gap-3 bg-white p-4">
-      <b className="text-xl">Sent to kitchen ✓</b>
+      <b className="text-xl">{done.offline ? 'Saved offline. Give the KOT to the kitchen.' : 'Sent to kitchen ✓'}</b>
       {done.bill && <b className="text-5xl">Token {done.bill.billNumber}</b>}
       <button className={btn} onClick={() => printKot(done.where, lines, note)}>Print kitchen ticket (KOT)</button>
       {done.bill && <button className={btn} onClick={() => printReceipt(done.bill, restaurant, done.bill.status === 'PAID' ? method : undefined)}>Print receipt</button>}
@@ -144,17 +153,17 @@ export function PosMenu({ embedded, popular = [], items, combos, tables, tableId
             </div>
           ))}
           {lines.length > 0 && drinks.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm"><span>Any drinks?</span>{drinks.map((d) => <button key={d.id} className={btn} onClick={() => open(d)}>+ {d.name}</button>)}</div>}
-          <select aria-label="Order for" value={dest} onChange={(e) => setDest(e.target.value)}><option value="takeaway">Takeaway</option>{tables.map((t) => <option key={t.id} value={t.id}>{t.zone} · {t.number}</option>)}</select>
+          <select aria-label="Order for" value={dest} onChange={(e) => setDest(e.target.value)}>{waiter ? <option value="" disabled>Choose table</option> : <option value="takeaway">Takeaway</option>}{tables.map((t) => <option key={t.id} value={t.id}>{t.zone} · {t.number}</option>)}</select>
           {dest === 'takeaway' && <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Customer name (optional)" />}
-          <select aria-label="Payment method" value={method} onChange={(e) => setMethod(e.target.value)}>{[['CASH', 'Cash'], ['BKASH', 'bKash'], ['NAGAD', 'Nagad'], ['ROCKET', 'Rocket']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          {!waiter && <select aria-label="Payment method" value={method} onChange={(e) => setMethod(e.target.value)}>{[['CASH', 'Cash'], ['BKASH', 'bKash'], ['NAGAD', 'Nagad'], ['ROCKET', 'Rocket']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>}
           <input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="Note for kitchen, e.g. no onion" />
           <p className="font-bold">Food total {formatBDT(total)}</p>
           {!item && <p role="alert" className="text-sm text-red-700">{error}</p>}
           {method !== 'CASH' && <input value={trx} maxLength={40} onChange={(e) => setTrx(e.target.value)} placeholder="TrxID (optional)" aria-label="Transaction ID" />}
           <label className="text-sm"><input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); try { localStorage.setItem('pos-auto', e.target.checked ? '1' : '0') } catch {} }} /> Auto print KOT and receipt</label>
-          {lines.length > 0 && method === 'CASH' && <CashBox total={due} given={given} onGiven={setGiven} />}
-          <button disabled={busy || !lines.length || short} className="shrink-0 rounded-lg bg-brand p-3 font-bold text-brand-foreground disabled:opacity-50" onClick={() => void submit(true)}>Payment received · Place order</button>
-          <button disabled={busy || !lines.length} className={`${btn} shrink-0 disabled:opacity-50`} onClick={() => void submit(false)}>Pay later · Place order</button>
+          {!waiter && lines.length > 0 && method === 'CASH' && <CashBox total={due} given={given} onGiven={setGiven} />}
+          {!waiter && <button disabled={busy || !lines.length || short} className="shrink-0 rounded-lg bg-brand p-3 font-bold text-brand-foreground disabled:opacity-50" onClick={() => void submit(true)}>Payment received · Place order</button>}
+          <button disabled={busy || !lines.length || !dest} className={`${btn} shrink-0 disabled:opacity-50`} onClick={() => void submit(false)}>{waiter ? 'Send to kitchen' : 'Pay later · Place order'}</button>
         </section>
         </div>
       </div>

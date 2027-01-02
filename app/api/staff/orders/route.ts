@@ -19,7 +19,7 @@ export const GET = route(async (req) => {
 
 const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('advance'), id: z.string(), from: z.enum(['PLACED', 'ACCEPTED', 'PREPARING']) }),
-  z.object({ action: z.literal('paid'), id: z.string() }),
+  z.object({ action: z.literal('paid'), id: z.string(), expected: z.number().int().optional() }),
   z.object({ action: z.literal('ready'), id: z.string() }),
 ])
 
@@ -51,6 +51,8 @@ export const POST = route(async (req) => {
     const r = await tx.bill.updateMany({ where: { id: b.id, status: { in: ['PENDING_COLLECTION', 'PENDING_VERIFICATION'] } }, data: { status: 'PAID', paidAt: new Date(), verifiedById: staff.id } })
     if (!r.count) throw new HttpError(409, 'Already updated')
     const bill = await tx.bill.findUniqueOrThrow({ where: { id: b.id } })
+    if (b.expected !== undefined && bill.total !== b.expected) throw new HttpError(409, 'The total changed. Please check the bill again.')
+    await tx.alert.updateMany({ where: { billId: bill.id, status: { not: 'RESOLVED' } }, data: { status: 'RESOLVED', resolvedAt: new Date(), resolvedById: staff.id } })
     await audit(tx, { staffId: staff.id, action: 'PAYMENT_APPROVED', entity: 'Bill', entityId: bill.id, details: { total: bill.total, method: bill.paymentMethod, trxId: bill.trxId } })
   })
   await notifyOps('bills', { billId: b.id })

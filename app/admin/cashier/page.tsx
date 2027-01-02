@@ -1,6 +1,9 @@
 'use client'
 import { useState } from 'react'
 import useSWR from 'swr'
+import { Bookings } from '@/components/bookings'
+import { AutoKot } from '@/components/auto-kot'
+import { SoldOut } from '@/components/sold-out'
 import { PosMenu } from '@/components/pos-menu'
 import { api, fetcher } from '@/lib/api-client'
 import { formatBDT } from '@/lib/money'
@@ -18,7 +21,7 @@ export default function Cashier() {
   const [adding, setAdding] = useState(false)
   useRealtime(['rq-ops'], () => void mutate())
   const send = (body: object, url = '/api/staff/cashier') => api(url, { body }).then(() => mutate()).then(() => true).catch((e: Error) => { alert(e.message); return false })
-  if (error) return <p className="p-4">{error.message}</p>
+  if (error && !data) return <p className="p-4">{error.message}</p>
   if (!data) return <p className="p-4">Loading…</p>
   const table = data.tables.find((t: any) => t.id === selected)
   const session = table?.sessions[0]
@@ -28,6 +31,9 @@ export default function Cashier() {
   return (
     <main className="mx-auto max-w-xl p-4">
       <h1>Cashier</h1>
+      <AutoKot />
+      <Bookings />
+      <SoldOut />
       <button className="mb-3 w-full rounded-xl bg-brand p-4 text-lg font-bold text-brand-foreground" onClick={() => { setSelected(''); setAdding(true) }}>+ New order</button>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
         {data.tables.map((t: any) => {
@@ -49,7 +55,7 @@ export default function Cashier() {
           {bill && <p className="my-1 font-bold">Total {formatBDT(bill.total)}{bill.status === 'PAID' && ' · Paid'}</p>}
           <div className="my-2 flex flex-wrap gap-2">
             <button className={btn} onClick={() => setAdding(true)}>+ Add food</button>
-            {bill && <button className={btn} onClick={() => printReceipt(bill, data.restaurant)}>Print bill</button>}
+            {bill && <button className={btn} onClick={() => printReceipt(bill, data.restaurant, bill.status === 'PAID' ? bill.paymentMethod : undefined)}>Print bill</button>}
             {session && <button className={btn} onClick={() => { if (confirm(`Free table ${table.number}?`)) void send({ action: 'free', sessionId: session.id }) }}>Free table</button>}
             {session && (
               <select aria-label="Move to another table" value="" onChange={(e) => {
@@ -154,6 +160,14 @@ function Shift({ shift, last, send }: { shift: any; last: any; send: (body: obje
         <input name="cash" type="number" step="0.01" min="0" required placeholder={shift ? 'Cash counted in drawer (৳)' : 'Opening cash (৳)'} className="min-w-0 flex-1" />
         <button className={btn}>{shift ? 'Close shift' : 'Start shift'}</button>
       </form>
+      {shift && <form className="mt-2 flex flex-col gap-2" onSubmit={async (e) => {
+        e.preventDefault(); const f = e.currentTarget; const v = new FormData(f); const amount = Math.round(Number(v.get('amount')) * 100)
+        if (confirm(`Paid ${formatBDT(amount)} from the drawer?`) && await send({ action: 'drawerExpense', item: v.get('item'), amount })) f.reset()
+      }}>
+        <input name="item" required maxLength={80} placeholder="ড্রয়ার থেকে কী কিনলেন" />
+        <input name="amount" type="number" step="0.01" min="0.01" required placeholder="টাকা (৳)" />
+        <button className={btn}>Add drawer expense</button>
+      </form>}
       {!shift && last && <p className="mt-2 text-sm">Last shift: expected {formatBDT(last.expectedCash)}, counted {formatBDT(last.countedCash)} · <b style={{ color: diff ? '#b91c1c' : '#15803d' }}>{diff === 0 ? 'Matched' : `${diff < 0 ? 'Short' : 'Over'} ${formatBDT(Math.abs(diff))}`}</b></p>}
     </section>
   )

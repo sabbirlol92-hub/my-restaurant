@@ -2,6 +2,7 @@ import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { Hind_Siliguri, Space_Grotesk } from 'next/font/google'
 import './globals.css'
+import { RegisterSW } from '@/components/register-sw'
 
 const space = Space_Grotesk({ subsets: ['latin'], variable: '--font-space', display: 'swap' })
 const hind = Hind_Siliguri({ subsets: ['bengali', 'latin'], weight: ['400', '500', '600', '700'], variable: '--font-hind', display: 'swap' })
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" className={`${space.variable} ${hind.variable} bg-background`}>
       <body className="antialiased">
         {children}
+        <RegisterSW />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>

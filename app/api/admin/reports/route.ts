@@ -21,7 +21,7 @@ export const GET = route(async (req) => {
   const bills = await prisma.bill.findMany({
     where: { status: 'PAID', paidAt: { gte: start, lt: end } },
     orderBy: { paidAt: 'asc' },
-    select: { billNumber: true, mode: true, tableNumber: true, paymentMethod: true, subtotal: true, vat: true, serviceCharge: true, deliveryFee: true, total: true, paidAt: true, payments: true, discount: true, discountReason: true, discountBy: true,
+    select: { id: true, billNumber: true, mode: true, tableNumber: true, paymentMethod: true, subtotal: true, vat: true, serviceCharge: true, deliveryFee: true, total: true, paidAt: true, payments: true, discount: true, discountReason: true, discountBy: true,
       orders: { where: { status: { notIn: ['REJECTED', 'CANCELLED'] } }, select: { items: { select: { name: true, qty: true, lineTotal: true } } } } },
   })
 

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
 import { api, fetcher, newIdempotencyKey } from '@/lib/api-client'
+import { Rate } from '@/components/customer/rate'
 import { Builder } from '@/components/customer/builder'
 import { LangProvider, useLang } from '@/components/customer/lang-provider'
 import { isDrinkName, isFries, isMainName } from '@/lib/meal'
@@ -10,7 +11,7 @@ import type { CustomerBill } from '@/lib/bill-public'
 
 type Option = { id: string; name: string; nameBn: string; price: number }
 type Item = { id: string; name: string; nameBn: string; description: string; price: number; imageUrl: string | null
-  modifierGroups: { id: string; name: string; nameBn: string; maxSelect: number; options: Option[] }[] }
+  modifierGroups: { id: string; name: string; nameBn: string; minSelect: number; maxSelect: number; options: Option[] }[] }
 type Cat = { id: string; name: string; nameBn: string; items: Item[] }
 type Line = { item: Item; optionIds: string[]; price: number }
 type Session = { state: string; tableNumber: number; billId: string; pin: string | null }
@@ -113,6 +114,7 @@ function Order() {
         <button className="rounded-xl border bg-card px-3" aria-pressed={chime.enabled} onClick={chime.enabled ? chime.disable : chime.enable}>{chime.enabled ? '🔔' : '🔕'}</button>
       </div>
       {session.pin && <p className="text-sm">PIN: {session.pin}</p>}
+      {view?.bill.status === 'PAID' && <Rate billId={session.billId} />}
       {building && table && <Builder table={table} onClose={() => setBuilding(false)} />}
       <button className="mt-2 w-full rounded-full bg-[#d9231c] p-3 font-bold text-white" onClick={() => setBuilding(true)}>🍗 {pick('Build your platter', 'নিজের প্ল্যাটার বানান')}</button>
       <div className="mt-3 grid grid-cols-4 gap-2 text-xs">
@@ -137,7 +139,7 @@ function Order() {
       {!search && !category && !!popular?.length && <section className="mt-3"><h2 className="font-bold">🔥 {pick('Popular', 'জনপ্রিয়')}</h2>
         <div className="mt-1 flex gap-2 overflow-x-auto">{popular.map((id) => menu.find((i) => i.id === id)).map((i) => i && <button key={i.id} className="w-32 shrink-0 rounded-xl border bg-card p-2 text-left text-sm" onClick={() => setSearch(i.name)}>{i.imageUrl && <img src={i.imageUrl} alt="" className="mb-1 h-20 w-full rounded-lg object-cover" />}<b>{pick(i.name, i.nameBn)}</b><br />{money(i.price)}</button>)}</div>
       </section>}
-      {data?.filter((c) => !category || c.id === category).map((c) => ({ ...c, items: c.items.filter((i) => i.name.toLowerCase().includes(search.trim().toLowerCase())) })).filter((c) => c.items.length).map((c) => (
+      {data?.filter((c) => !category || c.id === category).map((c) => ({ ...c, items: c.items.filter((i) => `${i.name} ${i.nameBn}`.toLowerCase().includes(search.trim().toLowerCase())) })).filter((c) => c.items.length).map((c) => (
         <section key={c.id} className="mt-6">
           <h2 className="font-bold">{pick(c.name, c.nameBn)}</h2>
           {c.items.map((i) => (
@@ -152,6 +154,8 @@ function Order() {
                     const count = cart.filter((l) => l.item.id === i.id).length
                     const add = () => {
                       const ids = picked[i.id] ?? []
+                      const missing = i.modifierGroups.find((g) => g.options.filter((o) => ids.includes(o.id)).length < g.minSelect)
+                      if (missing) return setToast(pick(`Please choose ${missing.name} for ${i.name}`, `${i.nameBn}: ${missing.nameBn} বেছে নিন`))
                       const extra = i.modifierGroups.flatMap((g) => g.options).filter((o) => ids.includes(o.id)).reduce((s, o) => s + o.price, 0)
                       change([...cart, { item: i, optionIds: ids, price: i.price + extra }])
                       if (isMainName(i.name)) setOffer(true)

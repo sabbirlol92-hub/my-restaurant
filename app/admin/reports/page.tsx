@@ -1,14 +1,14 @@
 'use client'
 import { useState } from 'react'
 import useSWR from 'swr'
-import { fetcher } from '@/lib/api-client'
+import { api, fetcher } from '@/lib/api-client'
 import { formatBDT } from '@/lib/money'
 
 type Report = {
   sums: { count: number; total: number; subtotal: number; vat: number; serviceCharge: number; deliveryFee: number }
   days: Record<string, number>; methods: Record<string, number>; modes: Record<string, number>
   items: { name: string; qty: number; amount: number }[]
-  bills: { billNumber: number; mode: string; tableNumber: number | null; paymentMethod: string | null; subtotal: number; vat: number; serviceCharge: number; deliveryFee: number; total: number; paidAt: string; discount: number; discountReason: string | null; discountBy: string | null }[]
+  bills: { id: string; billNumber: number; mode: string; tableNumber: number | null; paymentMethod: string | null; subtotal: number; vat: number; serviceCharge: number; deliveryFee: number; total: number; paidAt: string; discount: number; discountReason: string | null; discountBy: string | null }[]
   shifts: { id: string; openedAt: string; openedBy: string; closedAt: string | null; expectedCash: number | null; countedCash: number | null }[]
 }
 const dhaka = (ms: number) => new Date(ms + 6 * 3600_000).toISOString().slice(0, 10)
@@ -28,7 +28,7 @@ export default function Reports() {
   const today = dhaka(Date.now())
   const [from, setFrom] = useState(today)
   const [to, setTo] = useState(today)
-  const { data, error } = useSWR<Report>(`/api/admin/reports?from=${from}&to=${to}`, fetcher, { refreshInterval: 30000 })
+  const { data, error, mutate } = useSWR<Report>(`/api/admin/reports?from=${from}&to=${to}`, fetcher, { refreshInterval: 30000 })
   const quick: [string, string][] = [['Today', today], ['Last 7 days', dhaka(Date.now() - 6 * 86400_000)], ['This month', `${today.slice(0, 8)}01`], ['This year', `${today.slice(0, 4)}-01-01`]]
   const money = (map: Record<string, number>, name: (k: string) => string = (k) => k) => Object.entries(map).map(([k, v]) => [name(k), formatBDT(v)] as [string, string])
 
@@ -73,6 +73,13 @@ export default function Reports() {
         <Rows title="By order type" rows={money(data.modes, (k) => modeName[k] ?? k)} />
         <Rows title="By day" rows={money(data.days)} />
         <Rows title="Items sold" rows={data.items.map((i) => [`${i.name} × ${i.qty}`, formatBDT(i.amount)])} />
+        <details className="mb-3 rounded-lg border p-4">
+          <summary className="font-bold">Refund a bill</summary>
+          {data.bills.map((b) => <div key={b.id} className="flex justify-between py-1 text-sm"><span>#{b.billNumber} · {formatBDT(b.total)} · {b.paymentMethod}</span><button className="rounded border px-3 text-red-700" onClick={() => {
+            const reason = prompt(`Refund ${formatBDT(b.total)} for bill #${b.billNumber}? Write the reason.`)?.trim()
+            if (reason) void api('/api/admin/refund', { body: { id: b.id, reason } }).then(() => mutate()).catch((e: Error) => alert(e.message))
+          }}>Refund</button></div>)}
+        </details>
         <button className="rounded bg-brand px-4 py-2 text-brand-foreground disabled:opacity-50" disabled={!data.bills.length} onClick={download}>Download for Excel (CSV)</button>
       </>}
     </main>

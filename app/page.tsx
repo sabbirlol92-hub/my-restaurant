@@ -6,7 +6,7 @@ import { LangProvider, LangToggle, useLang } from '@/components/customer/lang-pr
 
 type Option = { id: string; name: string; nameBn: string; price: number }
 type Item = { id: string; name: string; nameBn: string; price: number; imageUrl: string | null
-  modifierGroups: { id: string; name: string; nameBn: string; maxSelect: number; options: Option[] }[] }
+  modifierGroups: { id: string; name: string; nameBn: string; minSelect: number; maxSelect: number; options: Option[] }[] }
 type Cat = { id: string; name: string; nameBn: string; items: Item[] }
 type Line = { item: Item; optionIds: string[]; price: number }
 type Zone = { id: string; name: string; nameBn: string; fee: number }
@@ -28,7 +28,9 @@ function Shop() {
   const [method, setMethod] = useState('CASH')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
-  const change = (c: Line[]) => { setCart(c); setKey(newIdempotencyKey()) }
+  // Order already placed, wallet payment not yet accepted.
+  const [pending, setPending] = useState<{ billId: string; key: string }>()
+  const change = (c: Line[]) => { setCart(c); setKey(newIdempotencyKey()); setPending(undefined) }
   function toggle(itemId: string, group: Item['modifierGroups'][number], id: string) {
     const cur = picked[itemId] ?? []
     const inGroup = cur.filter((x) => group.options.some((o) => o.id === x))
@@ -45,9 +47,11 @@ function Shop() {
       const customer = mode === 'DELIVERY'
         ? { name: f.name, phone: f.phone, address: f.address, zoneId: f.zoneId }
         : { name: f.name, phone: f.phone, pickupTime: new Date(Date.now() + Number(f.minutes) * 60000).toISOString() }
-      const r = await api<{ billId: string; key: string }>('/api/orders', { body: { mode, idempotencyKey: idem, paymentMethod: method, customer, lines: cart.map((l) => ({ kind: 'item', menuItemId: l.item.id, qty: 1, optionIds: l.optionIds })) } })
-      if (method !== 'CASH') await api(`/api/bills/${r.billId}/pay`, { body: { key: r.key, method, senderNumber: f.senderNumber, trxId: f.trxId } })
-      setCart([]); setPicked({}); setKey('')
+      const r = pending ?? await api<{ billId: string; key: string }>('/api/orders', { body: { mode, idempotencyKey: idem, paymentMethod: method, customer, lines: cart.map((l) => ({ kind: 'item', menuItemId: l.item.id, qty: 1, optionIds: l.optionIds })) } })
+      if (method !== 'CASH') setPending(r)
+      // A retry that switches to cash must tell the server too, or the kitchen never sees the order.
+      if (method !== 'CASH' || pending) await api(`/api/bills/${r.billId}/pay`, { body: { key: r.key, method, senderNumber: f.senderNumber, trxId: f.trxId } })
+      setCart([]); setPicked({}); setKey(''); setPending(undefined)
       setMsg(pick('Order received. We will call you if needed.', 'অর্ডার পেয়েছি। প্রয়োজনে আমরা ফোন করব।'))
     } catch (x) { setMsg((x as Error).message) }
     setBusy(false)
@@ -77,6 +81,9 @@ function Shop() {
                 <div className="flex-1">{pick(i.name, i.nameBn)}<div>{money(i.price)}</div></div>
                 <button className="rounded bg-brand px-4 py-2 text-brand-foreground" onClick={() => {
                   const ids = picked[i.id] ?? []
+                  const missing = i.modifierGroups.find((g) => g.options.filter((o) => ids.includes(o.id)).length < g.minSelect)
+                  if (missing) return setMsg(pick(`Please choose ${missing.name} for ${i.name}`, `${i.nameBn}: ${missing.nameBn} বেছে নিন`))
+                  setMsg('')
                   const extra = i.modifierGroups.flatMap((g) => g.options).filter((o) => ids.includes(o.id)).reduce((s, o) => s + o.price, 0)
                   change([...cart, { item: i, optionIds: ids, price: i.price + extra }])
                 }}>{pick('Add', 'যোগ')}</button>
@@ -97,7 +104,7 @@ function Shop() {
           {cart.map((l, n) => <div key={n} className="flex justify-between text-sm"><span>{pick(l.item.name, l.item.nameBn)} {money(l.price)}</span><button type="button" onClick={() => change(cart.filter((_, x) => x !== n))}>{pick('Remove', 'বাদ')}</button></div>)}
           <p className="font-bold">{pick('Food total', 'খাবারের দাম')}: {money(cart.reduce((s, l) => s + l.price, 0))}</p>
           <p className="text-sm">{pick('VAT and delivery charge are added to the final bill.', 'চূড়ান্ত বিলে ভ্যাট ও ডেলিভারি চার্জ যোগ হবে।')}</p>
-          <select value={mode} onChange={(e) => { setMode(e.target.value); setKey('') }} className={input}><option value="DELIVERY">{pick('Home delivery', 'হোম ডেলিভারি')}</option><option value="PICKUP">{pick('Pickup', 'নিজে এসে নেব')}</option></select>
+          <select value={mode} disabled={!!pending} onChange={(e) => { setMode(e.target.value); setKey('') }} className={input}><option value="DELIVERY">{pick('Home delivery', 'হোম ডেলিভারি')}</option><option value="PICKUP">{pick('Pickup', 'নিজে এসে নেব')}</option></select>
           <input name="name" required placeholder={pick('Your name', 'আপনার নাম')} className={input} />
           <input name="phone" required inputMode="tel" placeholder="01XXXXXXXXX" className={input} />
           {mode === 'DELIVERY' ? (<>
@@ -106,9 +113,10 @@ function Shop() {
           </>) : (
             <select name="minutes" className={input}>{[30, 60, 120].map((m) => <option key={m} value={m}>{m} {pick('minutes from now', 'মিনিট পর')}</option>)}</select>
           )}
-          <select value={method} onChange={(e) => { setMethod(e.target.value); setKey('') }} className={input}><option value="CASH">{pick('Cash', 'ক্যাশ')}</option>{pay?.wallets.map((w) => <option key={w.method}>{w.method}</option>)}</select>
+          <select value={method} onChange={(e) => { setMethod(e.target.value); if (!pending) setKey('') }} className={input}><option value="CASH">{pick('Cash', 'ক্যাশ')}</option>{pay?.wallets.map((w) => <option key={w.method}>{w.method}</option>)}</select>
           {wallet && (<>
             <p>{pick('Send money to', 'টাকা পাঠান')}: <b>{wallet.number}</b></p>
+            {pending && <p className="text-sm font-bold">{pick('Your order is saved. Correct the payment details and submit again.', 'অর্ডার জমা আছে। পেমেন্টের তথ্য ঠিক করে আবার জমা দিন।')}</p>}
             <input name="senderNumber" required placeholder={pick('Your wallet number', 'যে নম্বর থেকে পাঠিয়েছেন')} className={input} />
             <input name="trxId" required placeholder="TrxID" className={input} />
           </>)}

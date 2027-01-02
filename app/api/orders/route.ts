@@ -37,7 +37,8 @@ export const POST = route(async (req) => {
   const existing = await prisma.order.findUnique({ where: { idempotencyKey: body.idempotencyKey }, include: { bill: true } })
   if (existing) return replay(existing.bill.id, existing.id, existing.bill.mode, body.idempotencyKey)
 
-  await rateLimit(`orders-ip:${clientIp(req)}`, 12, 600)
+  // Every guest on the restaurant Wi-Fi shares one IP, so table orders get a much higher limit.
+  await rateLimit(`orders-ip:${body.mode === 'DINE_IN' ? 'table:' : ''}${clientIp(req)}`, body.mode === 'DINE_IN' ? 200 : 12, 600)
   const priced = await priceLines(body.lines)
   const settings = await getSettings()
   if (!(await prisma.settings.findUnique({ where: { id: 1 }, select: { acceptingOrders: true } }))?.acceptingOrders) {

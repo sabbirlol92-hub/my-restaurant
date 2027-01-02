@@ -24,7 +24,7 @@ export default function Admin() {
         <div key={b.id} className="mb-3 rounded-lg border p-4">
           <p className="font-bold">Bill #{b.billNumber}, {b.tableNumber ? `Table ${b.tableNumber}` : b.mode}: {formatBDT(b.total)}</p>
           <p className="text-sm">{b.paymentMethod} {b.senderNumber} {b.trxId}</p>
-          <button className="mt-2 rounded bg-brand px-4 py-2 text-brand-foreground" onClick={() => { if (confirm(`Received ${formatBDT(b.total)}?`)) void api('/api/staff/orders', { body: { action: 'paid', id: b.id } }).finally(() => mutate()) }}>Mark paid</button>
+          <button className="mt-2 rounded bg-brand px-4 py-2 text-brand-foreground" onClick={() => { if (confirm(`Received ${formatBDT(b.total)}?`)) void api('/api/staff/orders', { body: { action: 'paid', id: b.id, expected: b.total } }).catch((e: Error) => alert(e.message)).finally(() => mutate()) }}>Mark paid</button>
         </div>
       ))}
     </main>
