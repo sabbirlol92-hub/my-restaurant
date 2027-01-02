@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
 import { api, fetcher, newIdempotencyKey } from '@/lib/api-client'
+import { CartDrawer, CartLines, OptionsPopup } from '@/components/customer/cart'
 import { Showcase } from '@/components/customer/showcase'
 import { Rate } from '@/components/customer/rate'
 import { Builder } from '@/components/customer/builder'
@@ -27,15 +28,12 @@ function Order() {
   const [table, setTable] = useState<{ tableId: string; token: string }>()
   const [session, setSession] = useState<Session>()
   const [cart, setCart] = useState<Line[]>([])
-  const [picked, setPicked] = useState<Record<string, string[]>>({})
+  const [choosing, setChoosing] = useState<Item>()
   const [msg, setMsg] = useState('')
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
   const [building, setBuilding] = useState(false)
-  const [search, setSearch] = useState('')
-  const [category, setCategory] = useState('')
   const [offer, setOffer] = useState(false)
-  const { data: popular } = useSWR<string[]>('/api/popular', fetcher)
   useEffect(() => {
     const q = new URLSearchParams(location.search)
     const t = { tableId: q.get('table') ?? '', token: q.get('token') ?? '' }
@@ -52,7 +50,6 @@ function Order() {
 
   const change = (c: Line[]) => { setCart(c); setKey(newIdempotencyKey()) }
   const [billOpen, setBillOpen] = useState(false)
-  const [details, setDetails] = useState('')
   const [toast, setToast] = useState('')
   const chime = useChime()
   const statuses = useRef<Record<string, string>>({})
@@ -72,31 +69,17 @@ function Order() {
     const id = setTimeout(() => setToast(''), 6000)
     return () => clearTimeout(id)
   }, [toast])
-  function toggle(itemId: string, group: Item['modifierGroups'][number], id: string) {
-    const cur = picked[itemId] ?? []
-    const inGroup = cur.filter((x) => group.options.some((o) => o.id === x))
-    const drop = cur.includes(id) ? [id] : inGroup.length >= group.maxSelect ? [inGroup[0]] : []
-    setPicked({ ...picked, [itemId]: [...cur.filter((x) => !drop.includes(x)), ...(cur.includes(id) ? [] : [id])] })
-  }
   async function run(fn: () => Promise<unknown>, done: string) {
     setBusy(true)
     try { await fn(); setMsg(done) } catch (e) { setMsg((e as Error).message) }
     setBusy(false)
   }
 
-  function addItem(i: Item) {
-    const ids = picked[i.id] ?? []
-    const missing = i.modifierGroups.find((g) => g.options.filter((o) => ids.includes(o.id)).length < g.minSelect)
-    if (missing) {
-      // Show the dish in the list, where its choices are.
-      setCategory(''); setSearch(i.name)
-      setTimeout(() => document.getElementById(`dish-${i.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)
-      return setToast(pick(`Please choose ${missing.name} for ${i.name}`, `${i.nameBn}: ${missing.nameBn} বেছে নিন`))
-    }
-    const extra = i.modifierGroups.flatMap((g) => g.options).filter((o) => ids.includes(o.id)).reduce((sum, o) => sum + o.price, 0)
-    change([...cart, { item: i, optionIds: ids, price: i.price + extra }])
+  function push(i: Item, optionIds: string[], price: number) {
+    change([...cart, { item: i, optionIds, price }])
     if (isMainName(i.name)) setOffer(true)
   }
+  const addItem = (i: Item) => (i.modifierGroups.length ? setChoosing(i) : push(i, [], i.price))
 
   const menu = data?.flatMap((c) => c.items) ?? []
   const simple = (i: Item) => !i.modifierGroups.some((g) => (g as { minSelect?: number }).minSelect)
@@ -116,9 +99,9 @@ function Order() {
       </form>}</div>
   }
   return (
-    <main className="mx-auto max-w-lg p-4 pb-48">
+    <main className="mx-auto max-w-lg p-4">
       <header className="relative -mx-4 -mt-4">
-        <span className="absolute right-3 top-3 rounded-full bg-white px-3 py-1 text-sm font-bold text-black shadow">Table {session.tableNumber}</span>
+        <span className="absolute left-3 top-3 rounded-full bg-white px-3 py-1 text-sm font-bold text-black shadow">Table {session.tableNumber}</span>
         <div className="h-9" />
       </header>
       {toast && <button role="status" onClick={() => setToast('')} className="fixed inset-x-4 top-4 z-30 rounded-xl bg-green-700 p-3 text-sm font-bold text-white shadow-lg">🔔 {toast} ✕</button>}
@@ -127,7 +110,8 @@ function Order() {
         <button className="flex-1 rounded-xl border bg-card p-2 font-bold" onClick={() => setBillOpen(true)}>🧾 My orders and bill</button>
         <button className="rounded-xl border bg-card px-3" aria-pressed={chime.enabled} onClick={chime.enabled ? chime.disable : chime.enable}>{chime.enabled ? '🔔' : '🔕'}</button>
       </div>
-      {data && <Showcase dishes={[...menu].filter((i) => i.imageUrl).sort((a, b) => Number(!!popular?.includes(b.id)) - Number(!!popular?.includes(a.id))).slice(0, 10)} count={(id) => cart.filter((l) => l.item.id === id).length} onAdd={addItem} />}
+      {data && <Showcase cats={data} dishes={menu} count={(id) => cart.filter((l) => l.item.id === id).length} onAdd={addItem} />}
+      {choosing && <OptionsPopup item={choosing} onClose={() => setChoosing(undefined)} onAdd={(ids, price) => { push(choosing, ids, price); setChoosing(undefined) }} />}
       {session.pin && <p className="text-sm">PIN: {session.pin}</p>}
       {view?.bill.status === 'PAID' && <Rate billId={session.billId} />}
       {building && table && <Builder table={table} onClose={() => setBuilding(false)} />}
@@ -146,49 +130,10 @@ function Order() {
           </div>
         )
       })}
-      <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search dishes and drinks" aria-label="Search" className="mt-4 w-full rounded-xl border bg-card p-3" />
-      <div className="sticky top-0 z-10 -mx-4 flex gap-2 overflow-x-auto bg-background px-4 py-2">
-        {[{ id: '', name: 'All' }, ...(data ?? [])].map((c) => <button key={c.id} aria-pressed={category === c.id} onClick={() => setCategory(c.id)} className={`whitespace-nowrap rounded-full border px-4 py-1.5 text-sm font-bold ${category === c.id ? 'bg-[#d9231c] text-white' : 'bg-card'}`}>{c.name}</button>)}
-      </div>
       <Chat billId={session.billId} />
-      {!search && !category && !!popular?.length && <section className="mt-3"><h2 className="font-bold">🔥 {pick('Popular', 'জনপ্রিয়')}</h2>
-        <div className="mt-1 flex gap-2 overflow-x-auto">{popular.map((id) => menu.find((i) => i.id === id)).map((i) => i && <button key={i.id} className="w-32 shrink-0 rounded-xl border bg-card p-2 text-left text-sm" onClick={() => setSearch(i.name)}>{i.imageUrl && <img src={i.imageUrl} alt="" className="mb-1 h-20 w-full rounded-lg object-cover" />}<b>{pick(i.name, i.nameBn)}</b><br />{money(i.price)}</button>)}</div>
-      </section>}
-      {data?.filter((c) => !category || c.id === category).map((c) => ({ ...c, items: c.items.filter((i) => `${i.name} ${i.nameBn}`.toLowerCase().includes(search.trim().toLowerCase())) })).filter((c) => c.items.length).map((c) => (
-        <section key={c.id} className="mt-6">
-          <h2 className="font-bold">{pick(c.name, c.nameBn)}</h2>
-          {c.items.map((i) => (
-            <div key={i.id} id={`dish-${i.id}`} className="border-b py-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex-1"><b>{i.name}</b><div className="font-bold">{money(i.price)}</div>
-                  {i.description && <><button className="text-xs underline opacity-70" aria-expanded={details === i.id} onClick={() => setDetails(details === i.id ? '' : i.id)}>{details === i.id ? 'Hide details' : 'Tap for details'}</button>{details === i.id && <p className="text-sm opacity-70">{i.description}</p>}</>}
-                </div>
-                <div className="flex flex-col items-center">
-                  {i.imageUrl && <img src={i.imageUrl} alt="" className="size-24 rounded-xl object-cover" />}
-                  {(() => {
-                    const count = cart.filter((l) => l.item.id === i.id).length
-                    const add = () => addItem(i)
-                    const box = `${i.imageUrl ? '-mt-4' : ''} relative rounded-lg border border-[#d9231c] bg-white text-sm font-extrabold text-[#d9231c] shadow`
-                    if (!count) return <button className={`${box} px-6 py-1.5`} onClick={add}>ADD</button>
-                    return <div className={`${box} flex items-center`}>
-                      <button aria-label={`Remove one ${i.name}`} className="px-3 py-1.5" onClick={() => { const n = cart.map((l) => l.item.id).lastIndexOf(i.id); change(cart.filter((_, x) => x !== n)) }}>−</button>
-                      <span>{count}</span>
-                      <button aria-label={`Add one ${i.name}`} className="px-3 py-1.5" onClick={add}>+</button>
-                    </div>
-                  })()}
-                </div>
-              </div>
-              {i.modifierGroups.map((g) => (
-                <div key={g.id} className="mt-2 flex flex-wrap gap-2 text-sm"><span>{pick(g.name, g.nameBn)}:</span>
-                  {g.options.map((o) => <label key={o.id}><input type="checkbox" checked={picked[i.id]?.includes(o.id) ?? false} onChange={() => toggle(i.id, g, o.id)} /> {pick(o.name, o.nameBn)}{o.price > 0 && ` +${money(o.price)}`}</label>)}
-                </div>
-              ))}
-            </div>
-          ))}
-        </section>
-      ))}
-      <footer className="fixed inset-x-0 bottom-0 max-h-[60vh] overflow-y-auto border-t bg-card p-3">
-        {cart.map((l, n) => <div key={n} className="flex justify-between text-sm"><span>{pick(l.item.name, l.item.nameBn)} {money(l.price)}</span><button onClick={() => change(cart.filter((_, x) => x !== n))}>{pick('Remove', 'বাদ')}</button></div>)}
+      <CartDrawer count={cart.length} total={cart.reduce((s, l) => s + l.price, 0)}>
+        {!cart.length && <p>Your cart is empty.</p>}
+        <CartLines cart={cart} onChange={change} />
         {offer && cart.length > 0 && fries && drink && <div className="my-2 flex gap-2">
           <button className="flex-1 rounded-lg border-2 border-brand p-2 text-sm font-bold" onClick={() => { change([...cart, ...[fries, drink].map((x) => ({ item: x, optionIds: [], price: x.price }))]); setOffer(false) }}>{pick('Make it a meal?', 'মিল বানাবেন?')} +{fries.name}, {drink.name} ({money(fries.price + drink.price)})</button>
           <button aria-label="Close" onClick={() => setOffer(false)}>✕</button>
@@ -198,11 +143,11 @@ function Order() {
         <div className="flex gap-2">
           <button disabled={busy || !cart.length} className="flex-1 rounded bg-brand p-3 text-brand-foreground disabled:opacity-50" onClick={() => run(async () => {
             await api('/api/orders', { body: { mode: 'DINE_IN', idempotencyKey: key, dineIn: table, lines: cart.map((l) => ({ kind: 'item', menuItemId: l.item.id, qty: 1, optionIds: l.optionIds })) } })
-            change([]); setPicked({})
+            change([])
           }, pick('Order sent', 'অর্ডার পাঠানো হয়েছে'))}>{pick('Order', 'অর্ডার দিন')} {money(cart.reduce((s, l) => s + l.price, 0))}</button>
           <button disabled={busy} className="rounded border p-3" onClick={() => run(() => api(`/api/bills/${session.billId}/pay`, { body: { method: 'CASH' } }), pick('Bill requested', 'বিল চাওয়া হয়েছে'))}>{pick('Pay cash', 'ক্যাশ বিল')}</button>
         </div>
-      </footer>
+      </CartDrawer>
     </main>
   )
 }

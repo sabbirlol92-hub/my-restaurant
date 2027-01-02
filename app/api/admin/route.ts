@@ -38,7 +38,7 @@ const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('remove'), entity: z.enum(['combo', 'step', 'option']), id: z.string() }),
   z.object({ action: z.literal('addStaff'), name, email: z.string().trim().toLowerCase().regex(/^[a-z0-9._@+-]{3,80}$/, 'Username: English letters and numbers, no spaces'), password: z.string().min(8).max(72), role: z.enum(['OWNER', 'MANAGER', 'CASHIER', 'WAITER', 'RIDER', 'KITCHEN']) }),
   z.object({ action: z.literal('staff'), id: z.string(), password: z.string().min(8).max(72).optional(), active: z.boolean().optional() }),
-  z.object({ action: z.literal('item'), id: z.string(), price: price.optional(), inStock: z.boolean().optional(), active: z.boolean().optional() }),
+  z.object({ action: z.literal('item'), id: z.string(), price: price.optional(), inStock: z.boolean().optional(), active: z.boolean().optional(), featured: z.boolean().optional(), badge: z.enum(['', 'BEST', 'NEW', 'SPICY']).optional() }),
   z.object({ action: z.literal('addItem'), categoryId: z.string(), name, nameBn: name, price }),
   z.object({ action: z.literal('deleteItem'), id: z.string() }),
   z.object({ action: z.literal('addCategory'), name, nameBn: name }),

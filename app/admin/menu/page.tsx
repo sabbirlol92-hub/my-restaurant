@@ -1,5 +1,6 @@
 'use client'
 import { Toppings } from './toppings'
+import { Featured } from './featured'
 import { useState } from 'react'
 import useSWR from 'swr'
 import { AddonEditor } from '@/components/addon-editor'
@@ -138,6 +139,7 @@ export default function Menu() {
           </form>
         </div>
       )}
+      <Featured />
       <Toppings />
     </main>
   )
