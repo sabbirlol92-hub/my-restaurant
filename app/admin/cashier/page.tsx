@@ -1,9 +1,6 @@
 'use client'
 import { useState } from 'react'
 import useSWR from 'swr'
-import { Bookings } from '@/components/bookings'
-import { AutoKot } from '@/components/auto-kot'
-import { SoldOut } from '@/components/sold-out'
 import { PosMenu } from '@/components/pos-menu'
 import { api, fetcher } from '@/lib/api-client'
 import { formatBDT } from '@/lib/money'
@@ -31,9 +28,6 @@ export default function Cashier() {
   return (
     <main className="mx-auto max-w-xl p-4">
       <h1>Cashier</h1>
-      <AutoKot />
-      <Bookings />
-      <SoldOut />
       <button className="mb-3 w-full rounded-xl bg-brand p-4 text-lg font-bold text-brand-foreground" onClick={() => { setSelected(''); setAdding(true) }}>+ New order</button>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
         {data.tables.map((t: any) => {

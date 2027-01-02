@@ -2,11 +2,10 @@ import { z } from 'zod'
 import { prisma } from '@/lib/db'
 import { audit } from '@/lib/audit'
 import { HttpError, json, parseBody, route } from '@/lib/http'
-import { formatBDT, paymentParts } from '@/lib/money'
+import { paymentParts } from '@/lib/money'
 import { recomputeBill } from '@/lib/pricing'
 import { notifyOps } from '@/lib/realtime-server'
 import { requireStaff } from '@/lib/staff-auth'
-import { notifyOwner } from '@/lib/telegram'
 import { releasePaidTables } from '@/lib/table-session'
 
 export const GET = route(async () => {
@@ -18,7 +17,7 @@ export const GET = route(async () => {
     prisma.diningTable.findMany({ where: { active: true }, orderBy: { number: 'asc' }, select: { id: true, number: true, zone: true,
       sessions: { where: { status: { not: 'CLOSED' } }, orderBy: { startedAt: 'desc' }, take: 1, select: { id: true, startedAt: true,
         bill: { select: { id: true, billNumber: true, mode: true, tableNumber: true, status: true, paymentMethod: true, trxId: true, senderNumber: true, subtotal: true, vat: true, serviceCharge: true, deliveryFee: true, total: true, discount: true, discountReason: true,
-          orders: { where: { status: { notIn: ['REJECTED', 'CANCELLED'] } }, orderBy: { createdAt: 'asc' }, select: { items: { select: { id: true, name: true, qty: true, unitPrice: true, lineTotal: true, modifiers: true } } } } } } } } } }),
+          orders: { where: { status: { notIn: ['REJECTED', 'CANCELLED'] } }, orderBy: { createdAt: 'asc' }, select: { items: { select: { id: true, name: true, qty: true, unitPrice: true, lineTotal: true } } } } } } } } } }),
     prisma.menuItem.findMany({ where: { active: true, inStock: true, category: { active: true } }, orderBy: { name: 'asc' }, select: { id: true, name: true, price: true, imageUrl: true, category: { select: { imageUrl: true, name: true, sort: true } }, modifierGroups: { orderBy: { sort: 'asc' }, include: { options: { orderBy: { sort: 'asc' } } } } } }),
     prisma.settings.findUnique({ where: { id: 1 }, select: { vatPercent: true, serviceChargePercent: true, serviceChargeDineInOnly: true, restaurantName: true, address: true, phone: true, binNumber: true, paidTableFreeMinutes: true } }),
     prisma.bill.findMany({ where: { status: 'PAID', paidAt: { gte: new Date(`${today}T00:00:00+06:00`) } }, select: { paymentMethod: true, payments: true, total: true } }),
@@ -54,7 +53,6 @@ const schema = z.discriminatedUnion('action', [
 export const POST = route(async (req) => {
   const b = await parseBody(req, schema)
   const me = await requireStaff(['free', 'move', 'merge'].includes(b.action) ? 'tables.close' : 'billing.verify')
-  let warn = ''
   await prisma.$transaction(async (tx) => {
     if (b.action === 'drawerExpense') {
       if (!(await tx.shift.count({ where: { closedAt: null } }))) throw new HttpError(409, 'Start a shift first')
@@ -73,7 +71,6 @@ export const POST = route(async (req) => {
         await tx.order.update({ where: { id: order.id }, data: { subtotal: { decrement: item.lineTotal } } })
       }
       await recomputeBill(tx, order.billId)
-      warn = `❌ খাবার cancel: ${item.qty}× ${item.name}, ${formatBDT(item.lineTotal)}\nকারণ: ${b.reason}`
       await audit(tx, { staffId: me.id, action: 'ITEM_CANCELLED', entity: 'Bill', entityId: order.billId, details: { item: item.name, qty: item.qty, amount: item.lineTotal, reason: b.reason } })
     } else if (b.action === 'openShift') {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('shift'))`
@@ -85,9 +82,7 @@ export const POST = route(async (req) => {
       if (!shift) throw new HttpError(409, 'No open shift')
       const paid = await tx.bill.findMany({ where: { status: 'PAID', paidAt: { gte: shift.openedAt } }, select: { payments: true, paymentMethod: true, total: true } })
       const cash = paid.flatMap(paymentParts).filter((p) => p.method === 'CASH').reduce((s, p) => s + p.amount, 0)
-      const closed = await tx.shift.update({ where: { id: shift.id }, data: { closedAt: new Date(), closedBy: me.name, countedCash: b.cash, expectedCash: shift.openingCash + cash - ((await tx.expense.aggregate({ where: { fromDrawer: true, createdAt: { gte: shift.openedAt } }, _sum: { amount: true } }))._sum.amount ?? 0) } })
-      const short = (closed.expectedCash ?? 0) - b.cash
-      if (short > 0) warn = `⚠️ Shift closing-এ ক্যাশ কম: ${formatBDT(short)}`
+      await tx.shift.update({ where: { id: shift.id }, data: { closedAt: new Date(), closedBy: me.name, countedCash: b.cash, expectedCash: shift.openingCash + cash - ((await tx.expense.aggregate({ where: { fromDrawer: true, createdAt: { gte: shift.openedAt } }, _sum: { amount: true } }))._sum.amount ?? 0) } })
     } else if (b.action === 'discount') {
       const bill = await tx.bill.findUniqueOrThrow({ where: { id: b.billId } })
       if (bill.status !== 'OPEN' && bill.status !== 'PENDING_COLLECTION') throw new HttpError(409, 'This bill can no longer be discounted')
@@ -95,8 +90,6 @@ export const POST = route(async (req) => {
       if (b.amount >= bill.total + bill.discount) throw new HttpError(400, 'The discount must be less than the bill')
       await tx.bill.update({ where: { id: bill.id }, data: { discount: b.amount, discountReason: b.amount ? b.reason : null, discountBy: b.amount ? me.name : null } })
       await recomputeBill(tx, bill.id)
-      // Big means at least ৳200 or 10% of the bill.
-      if (b.amount >= 20_000 || (b.amount > 0 && b.amount * 10 >= bill.total + bill.discount)) warn = `🏷️ বড় discount: ${formatBDT(b.amount)}, Bill #${bill.billNumber}\nকারণ: ${b.reason}`
     } else if (b.action === 'merge') {
       if (b.sessionId === b.otherSessionId) throw new HttpError(400, 'Choose a different table')
       const open = { status: { not: 'CLOSED' as const } }
@@ -138,7 +131,6 @@ export const POST = route(async (req) => {
     }
     await audit(tx, { staffId: me.id, action: `CASHIER_${b.action.toUpperCase()}`, entity: 'Floor', entityId: 'sessionId' in b ? b.sessionId : 'billId' in b ? b.billId : b.action })
   })
-  if (warn) await notifyOwner(`${warn}\nস্টাফ: ${me.name}`)
   await notifyOps('orders')
   return json({ ok: true })
 })

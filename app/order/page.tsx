@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
 import { api, fetcher, newIdempotencyKey } from '@/lib/api-client'
-import { Rate } from '@/components/customer/rate'
+import { Showcase } from '@/components/customer/showcase'
 import { Builder } from '@/components/customer/builder'
 import { LangProvider, useLang } from '@/components/customer/lang-provider'
 import { isDrinkName, isFries, isMainName } from '@/lib/meal'
@@ -83,6 +83,20 @@ function Order() {
     setBusy(false)
   }
 
+  function addItem(i: Item) {
+    const ids = picked[i.id] ?? []
+    const missing = i.modifierGroups.find((g) => g.options.filter((o) => ids.includes(o.id)).length < g.minSelect)
+    if (missing) {
+      // Show the dish in the list, where its choices are.
+      setCategory(''); setSearch(i.name)
+      setTimeout(() => document.getElementById(`dish-${i.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)
+      return setToast(pick(`Please choose ${missing.name} for ${i.name}`, `${i.nameBn}: ${missing.nameBn} বেছে নিন`))
+    }
+    const extra = i.modifierGroups.flatMap((g) => g.options).filter((o) => ids.includes(o.id)).reduce((sum, o) => sum + o.price, 0)
+    change([...cart, { item: i, optionIds: ids, price: i.price + extra }])
+    if (isMainName(i.name)) setOffer(true)
+  }
+
   const menu = data?.flatMap((c) => c.items) ?? []
   const simple = (i: Item) => !i.modifierGroups.some((g) => (g as { minSelect?: number }).minSelect)
   const fries = menu.find((i) => isFries(i) && simple(i))
@@ -103,9 +117,8 @@ function Order() {
   return (
     <main className="mx-auto max-w-lg p-4 pb-48">
       <header className="relative -mx-4 -mt-4">
-        <img src="/menu/hero.png" alt="" className="h-40 w-full object-cover" />
         <span className="absolute right-3 top-3 rounded-full bg-white px-3 py-1 text-sm font-bold text-black shadow">Table {session.tableNumber}</span>
-        <h1 className="px-4 pt-3 text-2xl font-extrabold">Shorshe</h1>
+        <div className="h-9" />
       </header>
       {toast && <button role="status" onClick={() => setToast('')} className="fixed inset-x-4 top-4 z-30 rounded-xl bg-green-700 p-3 text-sm font-bold text-white shadow-lg">🔔 {toast} ✕</button>}
       {billOpen && view && <RunningBill bill={view.bill} onClose={() => setBillOpen(false)} onRequest={() => run(() => api('/api/table/alert', { body: { ...table, kind: 'bill' } }), 'Final bill requested. Staff are on the way.')} busy={busy} message={msg} />}
@@ -113,8 +126,9 @@ function Order() {
         <button className="flex-1 rounded-xl border bg-card p-2 font-bold" onClick={() => setBillOpen(true)}>🧾 My orders and bill</button>
         <button className="rounded-xl border bg-card px-3" aria-pressed={chime.enabled} onClick={chime.enabled ? chime.disable : chime.enable}>{chime.enabled ? '🔔' : '🔕'}</button>
       </div>
+      {/* Popular dishes first, then the rest of the menu; only dishes with a photo. */}
+      {data && <Showcase dishes={[...menu].filter((i) => i.imageUrl).sort((a, b) => Number(!!popular?.includes(b.id)) - Number(!!popular?.includes(a.id))).slice(0, 10)} count={(id) => cart.filter((l) => l.item.id === id).length} onAdd={addItem} />}
       {session.pin && <p className="text-sm">PIN: {session.pin}</p>}
-      {view?.bill.status === 'PAID' && <Rate billId={session.billId} />}
       {building && table && <Builder table={table} onClose={() => setBuilding(false)} />}
       <button className="mt-2 w-full rounded-full bg-[#d9231c] p-3 font-bold text-white" onClick={() => setBuilding(true)}>🍗 {pick('Build your platter', 'নিজের প্ল্যাটার বানান')}</button>
       <div className="mt-3 grid grid-cols-4 gap-2 text-xs">
@@ -143,7 +157,7 @@ function Order() {
         <section key={c.id} className="mt-6">
           <h2 className="font-bold">{pick(c.name, c.nameBn)}</h2>
           {c.items.map((i) => (
-            <div key={i.id} className="border-b py-3">
+            <div key={i.id} id={`dish-${i.id}`} className="border-b py-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1"><b>{i.name}</b><div className="font-bold">{money(i.price)}</div>
                   {i.description && <><button className="text-xs underline opacity-70" aria-expanded={details === i.id} onClick={() => setDetails(details === i.id ? '' : i.id)}>{details === i.id ? 'Hide details' : 'Tap for details'}</button>{details === i.id && <p className="text-sm opacity-70">{i.description}</p>}</>}
@@ -152,14 +166,7 @@ function Order() {
                   {i.imageUrl && <img src={i.imageUrl} alt="" className="size-24 rounded-xl object-cover" />}
                   {(() => {
                     const count = cart.filter((l) => l.item.id === i.id).length
-                    const add = () => {
-                      const ids = picked[i.id] ?? []
-                      const missing = i.modifierGroups.find((g) => g.options.filter((o) => ids.includes(o.id)).length < g.minSelect)
-                      if (missing) return setToast(pick(`Please choose ${missing.name} for ${i.name}`, `${i.nameBn}: ${missing.nameBn} বেছে নিন`))
-                      const extra = i.modifierGroups.flatMap((g) => g.options).filter((o) => ids.includes(o.id)).reduce((s, o) => s + o.price, 0)
-                      change([...cart, { item: i, optionIds: ids, price: i.price + extra }])
-                      if (isMainName(i.name)) setOffer(true)
-                    }
+                    const add = () => addItem(i)
                     const box = `${i.imageUrl ? '-mt-4' : ''} relative rounded-lg border border-[#d9231c] bg-white text-sm font-extrabold text-[#d9231c] shadow`
                     if (!count) return <button className={`${box} px-6 py-1.5`} onClick={add}>ADD</button>
                     return <div className={`${box} flex items-center`}>

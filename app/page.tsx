@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import useSWR from 'swr'
 import { api, fetcher, newIdempotencyKey } from '@/lib/api-client'
+import { Showcase } from '@/components/customer/showcase'
 import { LangProvider, LangToggle, useLang } from '@/components/customer/lang-provider'
 
 type Option = { id: string; name: string; nameBn: string; price: number }
@@ -69,13 +70,20 @@ function Shop() {
 
   return (
     <main className="mx-auto max-w-lg p-4">
-      <header className="flex items-center justify-between"><h1 className="text-2xl font-bold">{pick('Shorshe Kitchen', 'সর্ষে কিচেন')}</h1><LangToggle /></header>
+      <header className="flex items-center justify-between"><span /><LangToggle /></header>
+      {data && <>
+      <Showcase dishes={(data?.flatMap((c) => c.items) ?? []).filter((i) => i.imageUrl).slice(0, 10)} count={(id) => cart.filter((l) => l.item.id === id).length} onAdd={(i) => {
+        // Dishes with required choices are picked in the list below.
+        if (i.modifierGroups.some((g) => g.minSelect > 0)) return document.getElementById(`dish-${i.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        change([...cart, { item: i, optionIds: [], price: i.price }])
+      }} />
+      </>}
       <p className="text-sm text-muted-foreground">{pick('Order online. Dining in? Scan the table QR.', 'অনলাইনে অর্ডার করুন। রেস্টুরেন্টে বসলে টেবিলের QR স্ক্যান করুন।')}</p>
       {data?.map((c) => (
         <section key={c.id} className="mt-6">
           <h2 className="font-bold">{pick(c.name, c.nameBn)}</h2>
           {c.items.map((i) => (
-            <div key={i.id} className="border-b py-3">
+            <div key={i.id} id={`dish-${i.id}`} className="border-b py-3">
               <div className="flex items-center gap-3">
                 {i.imageUrl && <img src={i.imageUrl} alt="" className="size-16 rounded object-cover" />}
                 <div className="flex-1">{pick(i.name, i.nameBn)}<div>{money(i.price)}</div></div>

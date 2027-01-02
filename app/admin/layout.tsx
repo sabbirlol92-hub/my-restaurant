@@ -7,7 +7,7 @@ import { useRole } from '@/lib/use-role'
 import { OfflineSync } from '@/components/offline-sync'
 import { api } from '@/lib/api-client'
 
-const links = [['/admin/cashier', 'Cashier'], ['/admin/takeaway', 'Takeaway'], ['/admin/waiter', 'Waiter'], ['/admin/history', 'History'], ['/admin/dayend', 'Day End'], ['/admin/insights', 'Ratings & Time'], ['/admin/stock', 'Stock'], ['/admin/orders', 'Orders'], ['/admin', 'Payments'], ['/admin/reports', 'Sales Report'], ['/admin/expenses', 'Expenses'], ['/admin/floor', 'Floor & Tables'], ['/admin/online', 'Online Orders'], ['/kitchen', 'Kitchen'], ['/admin/tables', 'Table QR'], ['/admin/menu', 'Menu'], ['/admin/staff', 'Staff'], ['/admin/manage', 'Numbers'], ['/admin/settings', 'Settings'], ['/admin/storage', 'Storage']]
+const links = [['/admin/cashier', 'Cashier'], ['/admin/takeaway', 'Takeaway'], ['/admin/orders', 'Orders'], ['/admin', 'Payments'], ['/admin/reports', 'Sales Report'], ['/admin/expenses', 'Expenses'], ['/admin/floor', 'Floor & Tables'], ['/admin/online', 'Online Orders'], ['/kitchen', 'Kitchen'], ['/admin/tables', 'Table QR'], ['/admin/menu', 'Menu'], ['/admin/staff', 'Staff'], ['/admin/manage', 'Numbers'], ['/admin/settings', 'Settings'], ['/admin/storage', 'Storage']]
 
 const css = `
 .sk{--brand:#9e3b20;--brand-foreground:#fff;--background:#fbf3ea;--card:#fff;--border:#f1dfcc;--foreground:#3a1c12;--muted-foreground:#8a6a58;min-height:100vh;background:#fbf3ea;color:#3a1c12}

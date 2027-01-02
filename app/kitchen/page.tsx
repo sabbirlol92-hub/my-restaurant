@@ -1,7 +1,6 @@
 'use client'
 import useSWR from 'swr'
 import { useState } from 'react'
-import { SoldOut } from '@/components/sold-out'
 import { api, fetcher } from '@/lib/api-client'
 import { elapsed, useChime, useNow, useRealtime } from '@/lib/realtime-client'
 
@@ -23,7 +22,6 @@ export default function Kitchen() {
       <h1 className="mb-4 text-2xl font-bold">Kitchen <button className="text-sm" onClick={chime.enabled ? chime.disable : chime.enable}>{chime.enabled ? '🔔' : '🔕 Sound'}</button></h1>
       {error && <p role="alert">{error.message} <a className="underline" href="/admin/login">Sign in</a></p>}
       <div className="mb-4 flex gap-2">{['All', 'Tables', 'Online'].map((x) => <button key={x} aria-pressed={filter === x} onClick={() => setFilter(x)} className={`rounded-full border px-4 py-1 font-bold ${filter === x ? 'bg-brand text-brand-foreground' : ''}`}>{x}</button>)}</div>
-      <SoldOut />
       {toast && <p role="status" className="fixed inset-x-4 bottom-4 z-20 rounded-lg bg-green-700 p-3 text-center font-bold text-white">{toast}</p>}
       {shown?.length === 0 && <p>No orders waiting. All caught up!</p>}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
