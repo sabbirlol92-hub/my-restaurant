@@ -1,6 +1,6 @@
 // Network first; the saved copy is used only when there is no internet.
 const CACHE = 'rq-v1'
-const KEEP = /^\/(admin|kitchen|_next\/static|menu\/|icon|api\/(auth\/me|staff\/board|staff\/cashier|staff\/waiter)$)/
+const KEEP = /^\/(admin|kitchen|_next\/static|menu\/|icon|api\/(auth\/me|staff\/board|staff\/cashier)$)/
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
 self.addEventListener('fetch', (e) => {

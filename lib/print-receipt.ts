@@ -1,7 +1,7 @@
 import { formatBDT } from '@/lib/money'
 
 type Bill = { billNumber: number; tableNumber: number | null; customerName: string | null; subtotal: number; vat: number; serviceCharge: number; deliveryFee: number; total: number; discount?: number
-  orders: { items: { name: string; qty: number; unitPrice: number; lineTotal: number; modifiers?: unknown }[] }[] }
+  orders: { items: { name: string; qty: number; unitPrice: number; lineTotal: number }[] }[] }
 type Restaurant = { restaurantName: string; address: string; phone: string; binNumber: string } | null
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
@@ -14,7 +14,7 @@ export function printReceipt(bill: Bill, r: Restaurant, paidWith?: string) {
   w.document.write(`<!doctype html><meta charset="utf-8"><title>Bill ${bill.billNumber}</title>
 <body style="font:12px monospace;width:72mm;margin:auto"><div style="text-align:center"><b style="font-size:15px">${esc(r?.restaurantName ?? '')}</b><br>${esc(r?.address ?? '')}<br>${esc(r?.phone ?? '')}${r?.binNumber ? `<br>BIN ${esc(r.binNumber)}` : ''}</div><hr>
 Bill #${bill.billNumber} · ${bill.tableNumber ? `Table ${bill.tableNumber}` : esc(bill.customerName ?? '')}<br>${new Date().toLocaleString()}<hr>
-<table width="100%">${bill.orders.flatMap((o) => o.items).map((i) => row(`${i.qty} x ${[i.name, ...((i.modifiers ?? []) as { name: string }[]).map((m) => m.name)].join(', ')}`, i.lineTotal)).join('')}</table><hr>
+<table width="100%">${bill.orders.flatMap((o) => o.items).map((i) => row(`${i.qty} x ${i.name}`, i.lineTotal)).join('')}</table><hr>
 <table width="100%">${row('Subtotal', bill.subtotal)}${bill.serviceCharge ? row('Service', bill.serviceCharge) : ''}${bill.vat ? row('VAT', bill.vat) : ''}${bill.deliveryFee ? row('Delivery', bill.deliveryFee) : ''}${bill.discount ? row('Discount', -bill.discount) : ''}<tr><td><b>TOTAL</b></td><td align="right"><b>${formatBDT(bill.total)}</b></td></tr></table><hr>
 <div style="text-align:center">${paidWith ? `PAID (${esc(paidWith)})<br>` : ''}Thank you. Visit again!</div>`)
   w.document.close()
