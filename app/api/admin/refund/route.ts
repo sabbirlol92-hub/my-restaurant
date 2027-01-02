@@ -4,6 +4,7 @@ import { audit } from '@/lib/audit'
 import { HttpError, json, parseBody, route } from '@/lib/http'
 import { paymentParts } from '@/lib/money'
 import { notifyOps } from '@/lib/realtime-server'
+import { notifyOwner } from '@/lib/telegram'
 import { requireStaff } from '@/lib/staff-auth'
 
 /** Full refund of a paid bill. Wallet money is sent back by hand. */
@@ -21,6 +22,7 @@ export const POST = route(async (req) => {
     if (bill.tableSessionId) await tx.tableSession.updateMany({ where: { id: bill.tableSessionId, status: { not: 'CLOSED' } }, data: { status: 'CLOSED', closedAt: new Date(), closedById: me.id, closeReason: 'REFUNDED' } })
     await audit(tx, { staffId: me.id, action: 'BILL_REFUNDED', entity: 'Bill', entityId: bill.id, details: { total: bill.total, reason: b.reason } })
   })
+  await notifyOwner(`↩️ Refund হয়েছে\nকারণ: ${b.reason}\nস্টাফ: ${me.name}`)
   await notifyOps('bills', { billId: b.id })
   return json({ ok: true })
 })

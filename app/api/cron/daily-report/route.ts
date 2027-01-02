@@ -1,3 +1,4 @@
+import { backup } from '@/lib/backup'
 import { HttpError, json, route } from '@/lib/http'
 import { formatBDT } from '@/lib/money'
 import { profit } from '@/lib/profit'
@@ -15,5 +16,13 @@ export const GET = route(async (req) => {
   const text = `📊 ${day}\nবিল: ${r.bills}\nবিক্রি: ${formatBDT(r.sales)}\nVAT: ${formatBDT(r.vat)}\nখরচ: ${formatBDT(r.cost)}\nলাভ: ${formatBDT(r.profit)}`
   const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text }) })
   if (!res.ok) throw new HttpError(502, 'Telegram did not accept the report')
+  // Weekly backup file, sent with Friday's report.
+  if (new Date(`${day}T12:00:00Z`).getUTCDay() === 5) {
+    const form = new FormData()
+    form.set('chat_id', TELEGRAM_CHAT_ID)
+    form.set('document', new Blob([await backup()], { type: 'application/json' }), `backup-${day}.json`)
+    const sent = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument`, { method: 'POST', body: form })
+    if (!sent.ok) throw new HttpError(502, 'Telegram did not accept the backup')
+  }
   return json({ ok: true })
 })

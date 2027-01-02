@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
+import { Bookings } from '@/components/bookings'
 import { api, fetcher } from '@/lib/api-client'
 import { useChime, useRealtime } from '@/lib/realtime-client'
 import { formatBDT } from '@/lib/money'
@@ -37,6 +38,7 @@ export default function Floor() {
       {ready && <button role="status" className="fixed inset-x-4 top-4 z-30 rounded-xl bg-green-700 p-3 font-bold text-white" onClick={() => setReady('')}>🔔 খাবার তৈরি: {ready} ✕</button>}
       <p className="my-2 flex gap-4"><button onClick={chime.enabled ? chime.disable : chime.enable}>{chime.enabled ? '🔔 Sound on' : '🔕 Turn sound on'}</button></p>
       {error && <p role="alert">{error.message}</p>}
+      <Bookings />
       <h2 className="mt-4 font-bold">Table map</h2>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
         {data?.map.map((t) => {

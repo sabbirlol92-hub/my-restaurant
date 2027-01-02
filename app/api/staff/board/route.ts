@@ -22,7 +22,7 @@ export const GET = route(async () => {
     prisma.alert.findMany({ where: { status: { not: 'RESOLVED' }, type: { in: ['CALL_WAITER', 'CLEAN_TABLE', 'BILL_REQUEST', 'JOIN_REQUEST'] } }, orderBy: { createdAt: 'asc' }, select: { id: true, type: true, message: true, billId: true } }),
     prisma.bill.findMany({ where: { status: { in: ['OPEN', 'PENDING_COLLECTION', 'PENDING_VERIFICATION'] }, total: { gt: 0 } }, orderBy: { createdAt: 'desc' }, take: 60,
       select: { id: true, billNumber: true, mode: true, tableNumber: true, customerName: true, deliveryNotes: true, status: true, paymentMethod: true, trxId: true, senderNumber: true, subtotal: true, vat: true, serviceCharge: true, deliveryFee: true, total: true,
-        orders: { where: { status: { notIn: ['REJECTED', 'CANCELLED'] } }, orderBy: { createdAt: 'asc' }, select: { items: { select: { id: true, name: true, qty: true, unitPrice: true, lineTotal: true } } } } } }),
+        orders: { where: { status: { notIn: ['REJECTED', 'CANCELLED'] } }, orderBy: { createdAt: 'asc' }, select: { items: { select: { id: true, name: true, qty: true, unitPrice: true, lineTotal: true, modifiers: true } } } } } }),
   ])
   const combos = await prisma.comboTemplate.findMany({ where: { active: true }, include: { steps: { orderBy: { sort: 'asc' }, include: { options: { where: { active: true }, orderBy: { sort: 'asc' } } } } } })
   return json({ combos, orders, accepting: settings?.acceptingOrders ?? true, restaurant: settings, items, chats, rooms, tables, alerts, openBills })
@@ -48,7 +48,7 @@ const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('manual'), source: z.enum(['Own website', 'Phone', 'Foodpanda', 'Pathao Food', 'Other']), ref: z.string().trim().max(40).optional(), name: z.string().trim().min(1).max(80), lines, note }),
 ])
 const from = { ACCEPTED: 'PLACED', PREPARING: 'ACCEPTED', READY: 'PREPARING', SERVED: 'READY', REJECTED: 'PLACED' } as const
-const perms = { status: 'orders.manage', manual: 'orders.manage', takeaway: 'orders.manage', tableOrder: 'orders.manage', read: 'chat.manage', paid: 'billing.verify', accepting: 'settings.manage', reply: 'chat.manage' } as const
+const perms = { status: 'orders.manage', manual: 'orders.manage', takeaway: 'orders.manage', tableOrder: 'orders.create', read: 'chat.manage', paid: 'billing.verify', accepting: 'settings.manage', reply: 'chat.manage' } as const
 
 export const POST = route(async (req) => {
   const b = await parseBody(req, schema)
@@ -68,7 +68,7 @@ export const POST = route(async (req) => {
     const priced = await priceLines(toCart(b.lines))
     const bill = await prisma.$transaction(async (tx) => {
       const created = await tx.bill.create({ data: { mode: 'PICKUP', status: b.paid ? 'PAID' : 'PENDING_COLLECTION', paymentMethod: b.method, trxId: b.trxId || null, customerName: b.name || 'Takeaway', deliveryNotes: 'Takeaway', ...(b.paid ? { paidAt: new Date(), verifiedById: me.id } : {}) } })
-      await tx.order.create({ data: { billId: created.id, mode: 'PICKUP', status: 'ACCEPTED', acceptedAt: new Date(), subtotal: priced.subtotal, note: b.note || null, idempotencyKey: b.key ?? randomUUID(), items: { create: priced.lines } } })
+      await tx.order.create({ data: { billId: created.id, mode: 'PICKUP', status: 'ACCEPTED', createdBy: me.name, acceptedAt: new Date(), subtotal: priced.subtotal, note: b.note || null, idempotencyKey: b.key ?? randomUUID(), items: { create: priced.lines } } })
       const total = await recomputeBill(tx, created.id)
       if (b.paid && b.expected !== undefined && total.total !== b.expected) throw new HttpError(409, 'The total changed. Please check the order again.')
       if (b.paid) await audit(tx, { staffId: me.id, action: 'PAYMENT_APPROVED', entity: 'Bill', entityId: created.id, details: { total: total.total, method: b.method } })
@@ -80,7 +80,7 @@ export const POST = route(async (req) => {
     const priced = await priceLines(toCart(b.lines))
     await prisma.$transaction(async (tx) => {
       const bill = await tx.bill.create({ data: { mode: 'PICKUP', status: 'PENDING_COLLECTION', paymentMethod: 'CASH', customerName: b.name, deliveryNotes: b.ref ? `${b.source} #${b.ref}` : b.source } })
-      await tx.order.create({ data: { billId: bill.id, mode: 'PICKUP', status: 'ACCEPTED', acceptedAt: new Date(), subtotal: priced.subtotal, note: b.note || null, idempotencyKey: randomUUID(), items: { create: priced.lines } } })
+      await tx.order.create({ data: { billId: bill.id, mode: 'PICKUP', status: 'ACCEPTED', createdBy: me.name, acceptedAt: new Date(), subtotal: priced.subtotal, note: b.note || null, idempotencyKey: randomUUID(), items: { create: priced.lines } } })
       await recomputeBill(tx, bill.id)
     })
   } else if (b.action === 'tableOrder') {
@@ -112,7 +112,7 @@ export const POST = route(async (req) => {
         })
       }
       if (session.status !== 'OPEN' || session.bill?.status !== 'OPEN') throw new HttpError(409, 'A wallet payment is waiting. Confirm or reject it before adding food.')
-      await tx.order.create({ data: { billId: session.bill.id, mode: 'DINE_IN', tableId: table.id, tableNumber: table.number, status: 'ACCEPTED', acceptedAt: new Date(), subtotal: priced.subtotal, note: b.note || null, idempotencyKey: b.key ?? randomUUID(), items: { create: priced.lines } } })
+      await tx.order.create({ data: { billId: session.bill.id, mode: 'DINE_IN', tableId: table.id, tableNumber: table.number, status: 'ACCEPTED', createdBy: me.name, acceptedAt: new Date(), subtotal: priced.subtotal, note: b.note || null, idempotencyKey: b.key ?? randomUUID(), items: { create: priced.lines } } })
       const total = await recomputeBill(tx, session.bill.id)
       if (b.paid) {
         // Paying covers the whole table bill; a changed total rolls the order back.
@@ -130,7 +130,7 @@ export const POST = route(async (req) => {
     return json({ bill })
   } else if (b.action === 'status') {
     await prisma.$transaction(async (tx) => {
-      const r = await tx.order.updateMany({ where: { id: b.id, status: from[b.status] }, data: { status: b.status } })
+      const r = await tx.order.updateMany({ where: { id: b.id, status: from[b.status] }, data: { status: b.status, ...(b.status === 'READY' ? { readyAt: new Date() } : {}) } })
       if (!r.count) throw new HttpError(409, 'Already updated')
       const o = await tx.order.findUniqueOrThrow({ where: { id: b.id } })
       if (b.status === 'REJECTED') {

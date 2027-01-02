@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
 import { api, fetcher, newIdempotencyKey } from '@/lib/api-client'
 import { Showcase } from '@/components/customer/showcase'
+import { Rate } from '@/components/customer/rate'
 import { Builder } from '@/components/customer/builder'
 import { LangProvider, useLang } from '@/components/customer/lang-provider'
 import { isDrinkName, isFries, isMainName } from '@/lib/meal'
@@ -126,9 +127,9 @@ function Order() {
         <button className="flex-1 rounded-xl border bg-card p-2 font-bold" onClick={() => setBillOpen(true)}>🧾 My orders and bill</button>
         <button className="rounded-xl border bg-card px-3" aria-pressed={chime.enabled} onClick={chime.enabled ? chime.disable : chime.enable}>{chime.enabled ? '🔔' : '🔕'}</button>
       </div>
-      {/* Popular dishes first, then the rest of the menu; only dishes with a photo. */}
       {data && <Showcase dishes={[...menu].filter((i) => i.imageUrl).sort((a, b) => Number(!!popular?.includes(b.id)) - Number(!!popular?.includes(a.id))).slice(0, 10)} count={(id) => cart.filter((l) => l.item.id === id).length} onAdd={addItem} />}
       {session.pin && <p className="text-sm">PIN: {session.pin}</p>}
+      {view?.bill.status === 'PAID' && <Rate billId={session.billId} />}
       {building && table && <Builder table={table} onClose={() => setBuilding(false)} />}
       <button className="mt-2 w-full rounded-full bg-[#d9231c] p-3 font-bold text-white" onClick={() => setBuilding(true)}>🍗 {pick('Build your platter', 'নিজের প্ল্যাটার বানান')}</button>
       <div className="mt-3 grid grid-cols-4 gap-2 text-xs">
