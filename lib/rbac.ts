@@ -4,6 +4,7 @@ export type Permission =
   | 'live.view'
   | 'orders.view'
   | 'orders.manage'
+  | 'orders.create'
   | 'billing.verify'
   | 'billing.refund'
   | 'tables.close'
@@ -20,7 +21,7 @@ export type Permission =
   | 'reports.view'
 
 const ALL: Permission[] = [
-  'live.view', 'orders.view', 'orders.manage', 'billing.verify', 'billing.refund', 'tables.close',
+  'live.view', 'orders.view', 'orders.manage', 'orders.create', 'billing.verify', 'billing.refund', 'tables.close',
   'tables.force_release', 'tables.manage', 'menu.manage', 'settings.manage', 'staff.manage',
   'alerts.manage', 'chat.manage', 'kds.use', 'dispatch.update', 'audit.view', 'reports.view',
 ]
@@ -28,8 +29,8 @@ const ALL: Permission[] = [
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   OWNER: ALL,
   MANAGER: ALL,
-  CASHIER: ['orders.view', 'orders.manage', 'billing.verify', 'tables.close', 'alerts.manage', 'chat.manage'],
-  WAITER: ['live.view', 'orders.view', 'tables.close', 'alerts.manage', 'chat.manage'],
+  CASHIER: ['orders.create', 'orders.view', 'orders.manage', 'billing.verify', 'tables.close', 'alerts.manage', 'chat.manage'],
+  WAITER: ['orders.create', 'live.view', 'orders.view', 'tables.close', 'alerts.manage', 'chat.manage'],
   RIDER: ['orders.view', 'dispatch.update'],
   KITCHEN: ['kds.use'],
 }
@@ -60,12 +61,18 @@ export const PAGE_PERMISSIONS: Record<string, Permission[]> = {
   '/admin/orders': ['orders.manage'],
   '/admin': ['billing.verify'],
   '/admin/floor': ['live.view'],
+  '/admin/waiter': ['orders.create'],
+  '/admin/history': ['reports.view'],
+  '/admin/dayend': ['reports.view'],
+  '/admin/insights': ['reports.view'],
+  '/admin/stock': ['reports.view'],
   '/admin/online': ['orders.manage', 'dispatch.update'],
   '/kitchen': ['kds.use'],
   '/admin/tables': ['tables.manage'],
   '/admin/menu': ['menu.manage'],
   '/admin/staff': ['staff.manage'],
   '/admin/manage': ['settings.manage'],
+  '/admin/settings': ['settings.manage'],
   '/admin/storage': ['settings.manage'],
   '/admin/reports': ['reports.view'],
   '/admin/expenses': ['reports.view'],

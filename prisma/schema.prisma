@@ -361,6 +361,7 @@ model Order {
   idempotencyKey    String      @unique
   note              String?
   rejectedReason    String?
+  createdBy         String?
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
   acceptedAt        DateTime?
@@ -466,8 +467,35 @@ model Expense {
   item      String
   quantity  String   @default("")
   amount    Int
+  fromDrawer Boolean @default(false)
+  refund     Boolean @default(false)
   createdBy String
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+model Ingredient {
+  id    String @id @default(cuid())
+  name  String
+  unit  String
+  qty   Float  @default(0)
+  lowAt Float  @default(0)
+}
+
+model Booking {
+  id          String   @id @default(cuid())
+  name        String
+  phone       String
+  tableNumber Int
+  guests      Int
+  at          DateTime
+  createdBy   String
+}
+
+model Rating {
+  billId    String   @id
+  stars     Int
+  comment   String   @default("")
+  createdAt DateTime @default(now())
 }

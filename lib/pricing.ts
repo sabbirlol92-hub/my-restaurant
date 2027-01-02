@@ -61,6 +61,22 @@ export async function priceLines(lines: CartLineInput[]): Promise<{ lines: Price
     }),
   ])
 
+  // Portions per day: refuse an order that would go over what is left today (Dhaka time).
+  const tracked = items.filter((i) => i.dailyStock > 0)
+  if (tracked.length) {
+    const today = new Date(Date.now() + 6 * 3600_000).toISOString().slice(0, 10)
+    const sold = await prisma.orderItem.groupBy({
+      by: ['menuItemId'],
+      where: { menuItemId: { in: tracked.map((i) => i.id) }, order: { createdAt: { gte: new Date(`${today}T00:00:00+06:00`) }, status: { notIn: ['REJECTED', 'CANCELLED'] } } },
+      _sum: { qty: true },
+    })
+    for (const item of tracked) {
+      const wanted = lines.reduce((s, l) => s + (l.kind === 'item' && l.menuItemId === item.id ? l.qty : 0), 0)
+      const left = Math.max(0, item.dailyStock - (sold.find((x) => x.menuItemId === item.id)?._sum.qty ?? 0))
+      if (wanted > left) throw new HttpError(409, left ? `Only ${left} ${item.name} left today` : `${item.name} is sold out for today`, 'SOLD_OUT')
+    }
+  }
+
   const priced: PricedLine[] = []
   for (const line of lines) {
     if (line.kind === 'item') {
@@ -130,8 +146,17 @@ export async function recomputeBill(tx: Tx, billId: string) {
   if (bill.mode === 'DELIVERY' && bill.zone && subtotal > 0) {
     deliveryFee = bill.zone.freeAbove != null && subtotal >= bill.zone.freeAbove ? 0 : bill.zone.fee
   }
-  const total = Math.max(0, subtotal + serviceCharge + vat + deliveryFee - bill.discount)
-  return tx.bill.update({ where: { id: billId }, data: { subtotal, serviceCharge, vat, deliveryFee, total } })
+  const gross = subtotal + serviceCharge + vat + deliveryFee
+  // A discount that now covers the whole bill (items were cancelled) is dropped.
+  const dropDiscount = bill.discount > 0 && bill.discount >= gross
+  const total = Math.max(0, gross - (dropDiscount ? 0 : bill.discount))
+  // An online or takeaway bill with every order cancelled must not stay "waiting for payment".
+  const allGone = bill.mode !== 'DINE_IN' && bill.orders.length > 0 && bill.orders.every((o) => o.status === 'REJECTED' || o.status === 'CANCELLED')
+  const empty = allGone && ['OPEN', 'PENDING_COLLECTION', 'PENDING_VERIFICATION'].includes(bill.status)
+  return tx.bill.update({
+    where: { id: billId },
+    data: { subtotal, serviceCharge, vat, deliveryFee, total, ...(dropDiscount ? { discount: 0, discountReason: null, discountBy: null } : {}), ...(empty ? { status: 'VOID' as const } : {}) },
+  })
 }
 
 export function modeLabel(mode: OrderMode, tableNumber?: number | null) {
